@@ -252,7 +252,7 @@ function IntegranteForm({
   const [secciones, setSecciones] = useState<number[]>(edicion?.secciones ?? [])
   const [busca, setBusca] = useState('')
   const catalogo = useApi<SeccionEquipo[]>(`/municipios/${municipioId}/integrantes/secciones`)
-  const [codigo, setCodigo] = useState<{ codigo: string; expira_at: string; nombre: string } | null>(null)
+  const [codigo, setCodigo] = useState<{ codigo: string; expira_at: string | null; nombre: string } | null>(null)
 
   const posibles = equipo.filter((i) => (SUPERIORES[nivel] as readonly string[]).includes(i.nivel) && i.id !== edicion?.id)
   const cambiarNivel = (v: NivelIntegrante) => {
@@ -276,7 +276,7 @@ function IntegranteForm({
     const r = await api<Integrante>(`/municipios/${municipioId}/integrantes`, { metodo: 'POST', datos: { ...datos, nivel, acceso } })
     onGuardado()
     if (r.usuario_id) {
-      const c = await api<{ codigo: string; expira_at: string }>(`/usuarios/${r.usuario_id}/dispositivos`, { metodo: 'POST' })
+      const c = await api<{ codigo: string; expira_at: string | null }>(`/usuarios/${r.usuario_id}/dispositivos`, { metodo: 'POST' })
       setCodigo({ ...c, nombre })
     } else {
       onCerrar()
@@ -287,7 +287,7 @@ function IntegranteForm({
     return (
       <Hoja titulo="Código de invitación" onCerrar={onCerrar}>
         <p className="nota">
-          {codigo.nombre} ya está en el equipo. Dale este código: lo escribe una vez en la app. Sirve una sola vez y vence {cuando(codigo.expira_at)}.
+          {codigo.nombre} ya está en el equipo. Dale este código: lo escribe una vez en la app. Sirve una sola vez{codigo.expira_at ? ` y vence ${cuando(codigo.expira_at)}` : ' y no tiene vigencia'}.
         </p>
         <div className="card" style={{ padding: 16, margin: '12px 0', textAlign: 'center' }} role="status">
           <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: 4 }}>{codigo.codigo}</div>

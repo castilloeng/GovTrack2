@@ -1282,12 +1282,23 @@ export const openapi = {
         tags: ['Usuarios'],
         summary: 'Generar un código de invitación',
         description:
-          'Crea un código de 8 caracteres (`XXXX-XXXX`) de un solo uso que vence a los 3 días. Se devuelve **una sola vez**: el servidor guarda solo su hash. ' +
+          'Crea un código de 8 caracteres (`XXXX-XXXX`) de un solo uso. Su vigencia se da en días con `dias` (0 u omitido = sin vigencia, no vence). Se devuelve **una sola vez**: el servidor guarda solo su hash. ' +
           'Solo para usuarios activos con rol LIDER.',
         parameters: [UID],
+        requestBody: {
+          required: false,
+          content: {
+            'application/json': {
+              schema: { type: 'object', properties: { dias: { type: 'integer', minimum: 0, maximum: 365, default: 0, description: 'Vigencia en días; 0 = sin vigencia.' } } },
+            },
+          },
+        },
         responses: {
-          '201': json({ type: 'object', properties: { id: int, codigo: { type: 'string', example: 'HDBY-WM7T' }, expira_at: { type: 'string', format: 'date-time' } } }, 'Código creado.'),
-          '400': err('El usuario no es LIDER o está inactivo.'),
+          '201': json(
+            { type: 'object', properties: { id: int, codigo: { type: 'string', example: 'HDBY-WM7T' }, expira_at: { ...nullable('string'), description: 'Vencimiento; null si no tiene vigencia.' } } },
+            'Código creado.',
+          ),
+          '400': err('El usuario no es LIDER o está inactivo, o `dias` no es un entero de 0 a 365.'),
           ...SOLO_ADMIN,
           '404': err('El usuario no existe.'),
         },

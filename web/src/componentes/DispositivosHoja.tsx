@@ -24,7 +24,8 @@ const ESTADO_DISPOSITIVO: Record<Dispositivo['estado'], { texto: string; clase: 
 /** Teléfonos de un líder: genera el código de invitación (se muestra una sola vez) y revoca teléfonos. */
 export default function DispositivosHoja({ usuario, onCerrar }: { usuario: { id: number; nombre: string }; onCerrar: () => void }) {
   const { datos, error, recargar } = useApi<Dispositivo[]>(`/usuarios/${usuario.id}/dispositivos`)
-  const [nuevo, setNuevo] = useState<{ codigo: string; expira_at: string } | null>(null)
+  const [nuevo, setNuevo] = useState<{ codigo: string; expira_at: string | null } | null>(null)
+  const [dias, setDias] = useState('0')
   const [fallo, setFallo] = useState<string | null>(null)
   const [trabajando, setTrabajando] = useState(false)
 
@@ -42,7 +43,11 @@ export default function DispositivosHoja({ usuario, onCerrar }: { usuario: { id:
   }
 
   const generar = () =>
-    accion(async () => setNuevo(await api<{ codigo: string; expira_at: string }>(`/usuarios/${usuario.id}/dispositivos`, { metodo: 'POST' })))
+    accion(async () => {
+      const n = Number(dias)
+      if (!Number.isInteger(n) || n < 0 || n > 365) throw new Error('La vigencia son días enteros, de 0 (sin vigencia) a 365')
+      setNuevo(await api<{ codigo: string; expira_at: string | null }>(`/usuarios/${usuario.id}/dispositivos`, { metodo: 'POST', datos: { dias: n } }))
+    })
   const revocar = (d: Dispositivo) => {
     const que = d.estado === 'activo' ? `El teléfono ${d.nombre ?? ''} dejará de funcionar.` : 'El código dejará de servir.'
     if (!confirm(`${que} ¿Continuar?`)) return
@@ -54,10 +59,14 @@ export default function DispositivosHoja({ usuario, onCerrar }: { usuario: { id:
   return (
     <Hoja titulo={`Teléfonos de ${usuario.nombre}`} onCerrar={onCerrar}>
       <p className="nota">
-        Para autorizar un teléfono, genera un código y dáselo al líder: lo escribe una vez en la app (sirve 3 días y una sola vez). Después la app pide huella o
+        Para autorizar un teléfono, genera un código y dáselo al líder: lo escribe una vez en la app (sirve una sola vez). Después la app pide huella o
         PIN del teléfono al abrirse.
       </p>
-      <div style={{ margin: '12px 0' }}>
+      <div style={{ margin: '12px 0', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <label className="nota" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          Vigencia (días, 0 = sin vigencia)
+          <input type="number" min={0} max={365} step={1} value={dias} onChange={(e) => setDias(e.target.value)} style={{ width: 72 }} />
+        </label>
         <button className="btn pri" type="button" disabled={trabajando} onClick={generar}>
           Generar código
         </button>
@@ -66,7 +75,7 @@ export default function DispositivosHoja({ usuario, onCerrar }: { usuario: { id:
         <div className="card" style={{ padding: 16, marginBottom: 12, textAlign: 'center' }} role="status">
           <div className="nota">Código de invitación (no se vuelve a mostrar)</div>
           <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: 4, margin: '8px 0' }}>{nuevo.codigo}</div>
-          <div className="nota">Vence {cuando(nuevo.expira_at)}</div>
+          <div className="nota">{nuevo.expira_at ? `Vence ${cuando(nuevo.expira_at)}` : 'Sin vigencia'}</div>
         </div>
       )}
       {(fallo || error) && (
@@ -88,7 +97,7 @@ export default function DispositivosHoja({ usuario, onCerrar }: { usuario: { id:
                 </div>
                 <div className="nota">
                   {d.estado === 'activo' && `Último uso ${d.ultimo_uso_at ? cuando(d.ultimo_uso_at) : '—'}`}
-                  {d.estado === 'pendiente' && d.expira_at && `Vence ${cuando(d.expira_at)}`}
+                  {d.estado === 'pendiente' && (d.expira_at ? `Vence ${cuando(d.expira_at)}` : 'Sin vigencia')}
                   {d.estado === 'revocado' && d.revocado_at && `Revocado ${cuando(d.revocado_at)}`}
                   {d.estado === 'vencido' && 'Genera uno nuevo'}
                 </div>

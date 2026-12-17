@@ -6,7 +6,10 @@ import { soloAdmin } from './usuarios'
 // Login de la app móvil: el ADMIN genera un código de un solo uso para un LIDER y la app lo canjea por un token
 // ligado al teléfono (JWT con `did`). Ver migración 0004. El código solo se muestra al crearlo (se guarda su hash).
 
-const DURACION_CODIGO_DIAS = 3
+// Vigencia del código en días; 0 = sin vigencia (por omisión). Sin migración: `codigo_expira_at` es NOT NULL, así que
+// "sin vigencia" se guarda como esta fecha lejana y la API la devuelve como null.
+const SIN_VIGENCIA = '9999-12-31T23:59:59Z'
+const MAX_DIAS = 365
 const DURACION_TOKEN = 90 * 24 * 3600 // segundos
 // Sin letras ni números que se confundan (0/O, 1/I/L).
 const ALFABETO = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
@@ -63,7 +66,7 @@ dispositivos.get('/usuarios/:id/dispositivos', async (c) => {
       nombre: d.nombre,
       estado: d.revocado_at ? 'revocado' : d.activado_at ? 'activo' : d.vencido ? 'vencido' : 'pendiente',
       creado_at: d.created_at,
-      expira_at: d.activado_at ? null : d.codigo_expira_at,
+      expira_at: d.activado_at || d.codigo_expira_at === SIN_VIGENCIA ? null : d.codigo_expira_at,
       activado_at: d.activado_at,
       ultimo_uso_at: d.ultimo_uso_at,
       revocado_at: d.revocado_at,
@@ -79,15 +82,29 @@ dispositivos.post('/usuarios/:id/dispositivos', async (c) => {
   if (!u) throw new ErrorApi(404, 'Usuario no encontrado')
   if (!u.solo_movil) throw new ErrorApi(400, 'Solo los usuarios con rol Líder usan la app móvil')
   if (!u.activo) throw new ErrorApi(400, 'El usuario está inactivo')
+  // Cuerpo opcional: { dias } (0 o ausente = sin vigencia).
+  const b = ((await c.req.json().catch(() => null)) ?? {}) as { dias?: unknown }
+  const dias = b.dias === undefined || b.dias === null ? 0 : b.dias
+  if (typeof dias !== 'number' || !Number.isInteger(dias) || dias < 0 || dias > MAX_DIAS) {
+    throw new ErrorApi(400, `dias debe ser un entero de 0 (sin vigencia) a ${MAX_DIAS}`)
+  }
   const codigo = generarCodigo()
+  const expira = dias === 0 ? `?4` : `strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+' || ?4 || ' days')`
   const fila = await c.env.DB.prepare(
     `INSERT INTO dispositivo (usuario_id, codigo_hash, codigo_expira_at, created_by)
-     VALUES (?1, ?2, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+${DURACION_CODIGO_DIAS} days'), ?3)
+     VALUES (?1, ?2, ${expira}, ?3)
      RETURNING id, codigo_expira_at`,
   )
-    .bind(id, await hash(codigo), admin.id)
+    .bind(id, await hash(codigo), admin.id, dias === 0 ? SIN_VIGENCIA : dias)
     .first<{ id: number; codigo_expira_at: string }>()
-  return c.json({ id: fila!.id, codigo: `${codigo.slice(0, 4)}-${codigo.slice(4)}`, expira_at: fila!.codigo_expira_at }, 201)
+  return c.json(
+    {
+      id: fila!.id,
+      codigo: `${codigo.slice(0, 4)}-${codigo.slice(4)}`,
+      expira_at: fila!.codigo_expira_at === SIN_VIGENCIA ? null : fila!.codigo_expira_at,
+    },
+    201,
+  )
 })
 
 // Revoca un dispositivo (o anula un código sin canjear): el teléfono pierde el acceso en su siguiente petición.
