@@ -164,6 +164,8 @@ export const openapi = {
           colonias_cubiertas: { ...int, description: 'Colonias con al menos un operador.' },
           operadores: int,
           personas: { ...int, description: 'Personas movilizadas.' },
+          equipo: { ...int, description: 'Coordinador de sección más sus líderes territoriales y promotores (toda su rama).' },
+          promovidos: { ...int, description: 'Promovidos registrados con la app cuya sección de la INE es esta.' },
           casillas: { ...int, description: 'Casillas del proceso.' },
           ln: { ...int, description: 'Lista nominal del proceso.' },
         },
@@ -706,7 +708,7 @@ export const openapi = {
           query('q', 'Prefijo del número de sección.'),
           query(
             'filtro',
-            '`sin-operador`: sin ningún operador. `huecos`: con al menos una colonia sin operador. `baja-cobertura`: con operador, pero las personas movilizadas son menos del `umbral` % de la lista nominal.',
+            '`sin-operador`: sin equipo (sin coordinador de sección asignado). `huecos`: con al menos una colonia sin operador. `baja-cobertura`: con operador, pero las personas movilizadas son menos del `umbral` % de la lista nominal.',
             { type: 'string', enum: ['sin-operador', 'huecos', 'baja-cobertura'] },
           ),
           query('umbral', 'Porcentaje de la lista nominal para `filtro=baja-cobertura`.', { type: 'number', exclusiveMinimum: 0, maximum: 100, default: 3 }),

@@ -17,7 +17,7 @@ type Vista = 'secciones' | 'colonias'
 const FILTROS: Record<Vista, { id: string; texto: string }[]> = {
   secciones: [
     { id: '', texto: 'Todas' },
-    { id: 'sin-operador', texto: 'Sin operador' },
+    { id: 'sin-operador', texto: 'Sin equipo' },
     { id: 'huecos', texto: 'Con colonias sin operador' },
   ],
   colonias: [
@@ -145,12 +145,6 @@ export default function Secciones({ vista }: { vista: Vista }) {
   )
 }
 
-function Estado({ operadores, sinCubrir }: { operadores: number; sinCubrir: number }) {
-  if (operadores === 0) return <span className="tag warn">Sin operador</span>
-  if (sinCubrir > 0) return <span className="tag warn">{n(sinCubrir)} sin operador</span>
-  return <span className="tag">Cubierta</span>
-}
-
 function TablaSecciones({ filas }: { filas: SeccionFila[] }) {
   return (
     <div className="tbl-wrap">
@@ -160,8 +154,8 @@ function TablaSecciones({ filas }: { filas: SeccionFila[] }) {
             <th>Sección</th>
             <th className="col-sec">Tipo</th>
             <th className="r">Colonias</th>
-            <th className="r">Operadores</th>
-            <th className="r">Personas</th>
+            <th className="r">Equipo</th>
+            <th className="r">Promovidos</th>
             <th className="r col-sec">Casillas</th>
             <th className="r">Lista nominal</th>
             <th>Estado</th>
@@ -182,12 +176,12 @@ function TablaSecciones({ filas }: { filas: SeccionFila[] }) {
               <td className="r num" data-label="Colonias">
                 {n(s.colonias_cubiertas)} / {n(s.colonias)}
               </td>
-              <td className="r num" data-label="Operadores">{n(s.operadores)}</td>
-              <td className="r num" data-label="Personas">{n(s.personas)}</td>
+              <td className="r num" data-label="Equipo">{n(s.equipo)}</td>
+              <td className="r num" data-label="Promovidos">{n(s.promovidos)}</td>
               <td className="r num col-sec" data-label="Casillas">{n(s.casillas)}</td>
               <td className="r num" data-label="Lista nominal">{n(s.ln)}</td>
               <td data-label="Estado">
-                <Estado operadores={s.operadores} sinCubrir={s.colonias - s.colonias_cubiertas} />
+                {s.equipo === 0 ? <span className="tag warn">Sin equipo</span> : <span className="tag">Con equipo</span>}
               </td>
             </tr>
           ))}

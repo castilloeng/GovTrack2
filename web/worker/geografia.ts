@@ -81,13 +81,19 @@ geografia.get('/municipios/:mid/secciones', async (c) => {
   const umbral = Number(c.req.query('umbral') ?? 3)
   if (filtro === 'baja-cobertura' && !(umbral > 0 && umbral <= 100)) throw new ErrorApi(400, 'umbral inválido; usa un porcentaje mayor que 0 y hasta 100')
   const condFiltro =
-    filtro === 'sin-operador' ? 'AND coalesce(e.operadores, 0) = 0'
+    filtro === 'sin-operador' ? 'AND coalesce(eq.equipo, 0) = 0'
     : filtro === 'huecos' ? 'AND coalesce(e.colonias_cubiertas, 0) < coalesce(sc.colonias, 0)'
     : filtro === 'baja-cobertura' ? 'AND coalesce(e.operadores, 0) > 0 AND coalesce(k.ln, 0) > 0 AND e.personas * 100.0 / k.ln < ?6'
     : ''
 
   const { results } = await c.env.DB.prepare(
-    `WITH ${ASIG},
+    `WITH RECURSIVE rama(raiz, id) AS (
+       SELECT id, id FROM integrante WHERE nivel = 'COORDINADOR_SECCION' AND deleted_at IS NULL
+       UNION ALL
+       SELECT r.raiz, i.id FROM integrante i JOIN rama r ON i.superior_id = r.id WHERE i.deleted_at IS NULL),
+     ${ASIG},
+     eq AS (SELECT isc.seccion_id, count(*) AS equipo FROM integrante_seccion isc JOIN rama r ON r.raiz = isc.integrante_id GROUP BY isc.seccion_id),
+     pm AS (SELECT seccion_numero, count(*) AS promovidos FROM ciudadano WHERE municipio_id = ?1 AND deleted_at IS NULL GROUP BY seccion_numero),
      e AS (SELECT seccion_id, count(DISTINCT operador_id) AS operadores, count(DISTINCT colonia_id) AS colonias_cubiertas,
                   sum(num_personas) AS personas
            FROM asig GROUP BY seccion_id),
@@ -98,6 +104,8 @@ geografia.get('/municipios/:mid/secciones', async (c) => {
             coalesce(e.colonias_cubiertas, 0) AS colonias_cubiertas,
             coalesce(e.operadores, 0) AS operadores,
             coalesce(e.personas, 0) AS personas,
+            coalesce(eq.equipo, 0) AS equipo,
+            coalesce(pm.promovidos, 0) AS promovidos,
             coalesce(k.casillas, 0) AS casillas,
             coalesce(k.ln, 0) AS ln,
             count(*) OVER () AS total
@@ -105,6 +113,8 @@ geografia.get('/municipios/:mid/secciones', async (c) => {
      LEFT JOIN e ON e.seccion_id = s.id
      LEFT JOIN k ON k.seccion_id = s.id
      LEFT JOIN sc ON sc.seccion_id = s.id
+     LEFT JOIN eq ON eq.seccion_id = s.id
+     LEFT JOIN pm ON pm.seccion_numero = s.numero
      WHERE s.municipio_id = ?1 AND (?3 = '' OR CAST(s.numero AS TEXT) LIKE ?3 || '%') ${condFiltro}
      ORDER BY s.numero
      LIMIT ?4 OFFSET ?5`,

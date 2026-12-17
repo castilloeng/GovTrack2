@@ -108,6 +108,10 @@ export type SeccionFila = {
   colonias_cubiertas: number
   operadores: number
   personas: number
+  /** Coordinador de sección y su rama (líderes y promotores). */
+  equipo: number
+  /** Promovidos registrados con la app en la sección. */
+  promovidos: number
   casillas: number
   ln: number
 }
