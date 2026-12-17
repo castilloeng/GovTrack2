@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import auth from './auth'
 import ciudadanos from './ciudadanos'
+import dispositivos from './dispositivos'
 import { cuerpo, ErrorApi, usuarioActual, type Env } from './comun'
 import estructura from './estructura'
 import geografia from './geografia'
@@ -32,7 +33,8 @@ app.get('/health', (c) => c.json({ ok: true }))
 app.route('/', auth)
 
 // El resto de la API exige sesión, salvo la configuración (el tema se pinta también en el login).
-const PUBLICAS = ['/api/health', '/api/configuracion']
+// /api/movil/activar es pública: la app todavía no tiene token (canjea el código de invitación).
+const PUBLICAS = ['/api/health', '/api/configuracion', '/api/movil/activar']
 // Rutas exactas y prefijos permitidos a un LIDER.
 const LIDER_RUTAS = ['/api/me', '/api/municipios']
 const LIDER_PREFIJOS = ['/api/movil/']
@@ -157,6 +159,9 @@ app.route('/', prioridad)
 
 // Usuarios del sitio (solo ADMIN).
 app.route('/', usuarios)
+
+// Dispositivos de la app móvil: códigos de invitación y activación.
+app.route('/', dispositivos)
 
 // Padrón de ciudadanos: captura desde la app móvil (/movil/*) y revisión en el sitio.
 app.route('/', ciudadanos)

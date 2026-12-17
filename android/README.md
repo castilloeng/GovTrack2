@@ -14,11 +14,9 @@ Proyecto Gradle independiente, fuera de `web/` para que sus cambios no disparen 
 ```properties
 sdk.dir=D\:\\Usuarios\\rosain\\AppData\\Local\\Android\\Sdk
 govtrack.url=http://localhost:5173
-govtrack.token=<JWT>
 ```
 
 - `govtrack.url`: servidor al que sincroniza (en producción, `https://govtrack.rosain.workers.dev`).
-- `govtrack.token`: JWT de un usuario con rol LIDER. El login de la app está pendiente a propósito; por ahora el token se genera en `web/` con `node scripts/token_movil.mjs <usuario_id> [dias]`.
 
 ## Compilar, probar e instalar
 
@@ -40,6 +38,10 @@ adb reverse tcp:5173 tcp:5173
 
 Solo el build debug permite http a localhost (`app/src/debug/`).
 
+## Login
+
+El ADMIN genera un código en el sitio (Usuarios → Teléfonos, solo para usuarios con rol Líder). La primera vez, la app lo pide, lo canjea por un token de 90 días ligado al teléfono y lo guarda cifrado con el Keystore. Después, al abrirse y tras más de un minuto en segundo plano, pide la huella, el PIN o el patrón del teléfono. Si el ADMIN revoca el teléfono, la app vuelve a pedir un código. Detalle en el `CLAUDE.md` de la raíz.
+
 ## Flujo
 
 1. **Inicio**: contadores (hoy y semana), estado de conexión, registros por subir y lista de a quién registró. "Nuevo registro" se habilita cuando la app ya conoce el municipio (primera sincronización).
@@ -53,12 +55,12 @@ Solo el build debug permite http a localhost (`app/src/debug/`).
 |---|---|
 | `IneParser.kt`, `Deteccion.kt`, `Ocr.kt`, `Marco.kt` | Lectura de la INE, detección para la foto automática, recorte al marco |
 | `Formulario.kt`, `Catalogo.kt`, `Aviso.kt` | Reglas del formulario, catálogos y sugerencia de colonia, aviso de privacidad |
-| `data/` | `Api.kt` (HTTP), `Bd.kt` (SQLite), `Repositorio.kt`, `Sync.kt` (WorkManager) |
+| `data/` | `Api.kt` (HTTP), `Bd.kt` (SQLite), `Repositorio.kt`, `Sync.kt` (WorkManager), `Sesion.kt` (token cifrado) |
+| `ActivacionScreen.kt`, `Bloqueo.kt` | Pantalla del código de invitación, bloqueo con huella/PIN |
 | `*Screen.kt`, `Tema.kt`, `MainActivity.kt` | Pantallas y tema (guinda `#7A1F3D`, objeto `Paleta`) |
 
 ## Pendiente
 
-- Login de la app (a propósito, por ahora se usa un token).
 - GPS, fotos opcionales (ciudadano, domicilio, fachada) y firma.
 - Sustituir el texto **provisional** del aviso de privacidad (`Aviso.kt`) por el oficial.
 - Bloquear también la sección cuando terminen las pruebas.

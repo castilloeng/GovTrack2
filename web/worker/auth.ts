@@ -34,7 +34,26 @@ export async function usuarioDeSesion(c: Ctx): Promise<number | null> {
   if (!token || !c.env.SESSION_SECRET) return null
   try {
     const p = await verify(token, c.env.SESSION_SECRET, 'HS256')
-    return typeof p.uid === 'number' ? p.uid : null
+    if (typeof p.uid !== 'number') return null
+    if (bearer) {
+      // Token de la app: ligado a un teléfono (`did`) que el ADMIN puede revocar. Sin `did` solo se acepta en
+      // local (scripts/token_movil.mjs), donde existe USUARIO_PRUEBA_EMAIL.
+      if (typeof p.did !== 'number') return c.env.USUARIO_PRUEBA_EMAIL ? p.uid : null
+      const ok = await c.env.DB.prepare(
+        `UPDATE dispositivo SET ultimo_uso_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+         WHERE id = ? AND usuario_id = ? AND activado_at IS NOT NULL AND revocado_at IS NULL
+           AND (ultimo_uso_at IS NULL OR ultimo_uso_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 hour'))`,
+      )
+        .bind(p.did, p.uid)
+        .run()
+      if (!ok.meta.changes) {
+        const vigente = await c.env.DB.prepare('SELECT 1 FROM dispositivo WHERE id = ? AND usuario_id = ? AND activado_at IS NOT NULL AND revocado_at IS NULL')
+          .bind(p.did, p.uid)
+          .first()
+        if (!vigente) return null
+      }
+    }
+    return p.uid
   } catch {
     return null
   }

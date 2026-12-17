@@ -14,7 +14,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 type Entrada = { email: unknown; nombre: unknown; rol: unknown; activo: unknown; municipios: unknown }
 
-async function soloAdmin(c: Ctx): Promise<Usuario> {
+export async function soloAdmin(c: Ctx): Promise<Usuario> {
   const u = await usuarioActual(c)
   if (!u) throw new ErrorApi(401, 'No autenticado')
   if (u.rol !== 'ADMIN') throw new ErrorApi(403, 'Solo el administrador puede administrar usuarios')

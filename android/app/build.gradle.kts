@@ -28,7 +28,6 @@ android {
         versionName = "0.2-prototipo"
 
         buildConfigField("String", "API_URL", "\"${local.getProperty("govtrack.url", "https://govtrack.rosain.workers.dev")}\"")
-        buildConfigField("String", "API_TOKEN", "\"${local.getProperty("govtrack.token", "")}\"")
     }
 
     buildTypes {
@@ -59,6 +58,7 @@ dependencies {
 
     // Sincronización en segundo plano
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.biometric)
     implementation(libs.kotlinx.coroutines.android)
 
     // Cámara

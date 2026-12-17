@@ -51,7 +51,7 @@ export const openapi = {
       '**Autenticación:** login con Google (`/auth/login`). La sesión es la cookie HttpOnly `gt_sesion` (7 días); en local, `USUARIO_PRUEBA_EMAIL` ' +
       'entra sin Google. El usuario debe estar dado de alta y activo en la tabla `usuario`. Todas las rutas exigen sesión salvo `/health`, ' +
       '`/configuracion` (GET) y `/auth/*`. Las escrituras exigen ADMIN o CAPTURISTA (el tema, solo ADMIN); un usuario que no es ADMIN solo accede a sus municipios.\n\n' +
-      '**App móvil:** manda el mismo JWT de sesión como `Authorization: Bearer <token>` (firmado con `SESSION_SECRET`; por ahora se genera con `scripts/token_movil.mjs`, el login de la app está pendiente). ' +
+      '**App móvil:** manda un JWT como `Authorization: Bearer <token>`. Se obtiene canjeando en `POST /movil/activar` el código de invitación que el ADMIN genera para el líder (Usuarios → Teléfonos); el token dura 90 días y queda ligado a ese teléfono, que el ADMIN puede revocar. En local también sirve el de `scripts/token_movil.mjs`. ' +
       'Un usuario con rol **LIDER** solo puede usar `/me`, `/municipios` y `/movil/*`; el resto de la API responde 403. Un LIDER se guarda como CAPTURISTA con `solo_movil = 1`.',
   },
   servers: [{ url: '/api' }],
@@ -1094,6 +1094,82 @@ export const openapi = {
           '400': err('Datos inválidos, municipio inexistente o sin municipios (rol distinto de ADMIN).'),
           ...SOLO_ADMIN,
           '409': err('Ya hay un usuario con ese email.'),
+        },
+      },
+    },
+    '/usuarios/{id}/dispositivos': {
+      get: {
+        tags: ['Usuarios'],
+        summary: 'Teléfonos de un líder',
+        description: 'Códigos de invitación y teléfonos del usuario, el más reciente primero. `estado`: `pendiente` (código sin canjear), `activo`, `revocado` o `vencido`.',
+        parameters: [UID],
+        responses: {
+          '200': json({
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: int,
+                nombre: nullable('string'),
+                estado: { type: 'string', enum: ['pendiente', 'activo', 'revocado', 'vencido'] },
+                creado_at: { type: 'string', format: 'date-time' },
+                expira_at: { ...nullable('string'), description: 'Vencimiento del código; null si ya se canjeó.' },
+                activado_at: nullable('string'),
+                ultimo_uso_at: nullable('string'),
+                revocado_at: nullable('string'),
+              },
+            },
+          }),
+          ...SOLO_ADMIN,
+        },
+      },
+      post: {
+        tags: ['Usuarios'],
+        summary: 'Generar un código de invitación',
+        description:
+          'Crea un código de 8 caracteres (`XXXX-XXXX`) de un solo uso que vence a los 3 días. Se devuelve **una sola vez**: el servidor guarda solo su hash. ' +
+          'Solo para usuarios activos con rol LIDER.',
+        parameters: [UID],
+        responses: {
+          '201': json({ type: 'object', properties: { id: int, codigo: { type: 'string', example: 'HDBY-WM7T' }, expira_at: { type: 'string', format: 'date-time' } } }, 'Código creado.'),
+          '400': err('El usuario no es LIDER o está inactivo.'),
+          ...SOLO_ADMIN,
+          '404': err('El usuario no existe.'),
+        },
+      },
+    },
+    '/dispositivos/{id}': {
+      delete: {
+        tags: ['Usuarios'],
+        summary: 'Revocar un teléfono o anular un código',
+        description: 'El teléfono pierde el acceso en su siguiente petición (responde 401 y la app vuelve a pedir un código).',
+        parameters: [path('id', 'Id del dispositivo.')],
+        responses: { '200': json(Ok), ...SOLO_ADMIN, '404': err('No existe o ya estaba revocado.') },
+      },
+    },
+    '/movil/activar': {
+      post: {
+        tags: ['Captura móvil'],
+        summary: 'Activar la app con un código de invitación',
+        description:
+          'Pública (la app todavía no tiene token). Canjea un código vigente por un token de 90 días ligado a este teléfono. El código solo sirve una vez; ' +
+          'si es inválido, ya se usó, venció o se anuló responde 400 con el mismo mensaje.',
+        security: [],
+        requestBody: cuerpo({
+          type: 'object',
+          required: ['codigo'],
+          properties: { codigo: { type: 'string', example: 'HDBY-WM7T', description: 'Con o sin guion, mayúsculas o minúsculas.' }, nombre: { type: 'string', description: 'Modelo del teléfono (opcional).' } },
+        }),
+        responses: {
+          '200': json({
+            type: 'object',
+            properties: {
+              token: { type: 'string', description: 'JWT para `Authorization: Bearer`.' },
+              expira_at: { type: 'string', format: 'date-time' },
+              usuario: { type: 'object', properties: { id: int, nombre: { type: 'string' }, email: { type: 'string' } } },
+            },
+          }),
+          '400': err('Código no válido o vencido.'),
         },
       },
     },

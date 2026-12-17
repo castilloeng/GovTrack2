@@ -158,7 +158,7 @@ object Repositorio {
         var mensaje: String? = null
         try {
             withContext(Dispatchers.IO) {
-                if (Config.token.isBlank()) throw SesionInvalida()
+                if (Sesion.token == null) throw SesionInvalida()
                 enviarRegistros()
                 subirArchivos()
                 descargarCuenta()
@@ -168,7 +168,8 @@ object Repositorio {
             reintentar = true
             mensaje = "Sin conexión con el servidor"
         } catch (e: SesionInvalida) {
-            mensaje = "La sesión no es válida; avisa al administrador"
+            // Token vencido o teléfono revocado: se pide un código nuevo. Lo pendiente se queda en el teléfono.
+            if (Sesion.token != null) Sesion.cerrar("Este teléfono ya no está autorizado. Pide un código nuevo al administrador.")
         } catch (e: ErrorServidor) {
             reintentar = true
             mensaje = e.message
@@ -186,6 +187,21 @@ object Repositorio {
      */
     fun sincronizarAhora() {
         ambito.launch { sincronizar() }
+    }
+
+    /** Canjea el código de invitación. Devuelve el mensaje de error, o null si el teléfono quedó activado. */
+    suspend fun activar(codigo: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val r = Api.activar(codigo, "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+            if (r.codigo != 200) return@withContext mensajeDe(r)
+            Sesion.guardar(JSONObject(r.cuerpo).getString("token"))
+            sincronizarAhora()
+            null
+        } catch (e: SinConexion) {
+            "Sin conexión con el servidor. Revisa tu internet."
+        } catch (e: SesionInvalida) {
+            "No se pudo activar"
+        }
     }
 
     private class ErrorServidor(mensaje: String) : Exception(mensaje)

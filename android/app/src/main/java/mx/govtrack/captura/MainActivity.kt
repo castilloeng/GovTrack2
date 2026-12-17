@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -12,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -21,8 +23,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,18 +37,62 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.launch
 import mx.govtrack.captura.data.Repositorio
+import mx.govtrack.captura.data.Sesion
 import mx.govtrack.captura.data.Sync
 
 private enum class Paso { INICIO, CREDENCIAL, CAMARA_FRENTE, CAMARA_REVERSO, FORMULARIO, LECTURA }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    // La app se abre bloqueada y se vuelve a bloquear si pasa más de un minuto en segundo plano.
+    private val bloqueada = mutableStateOf(true)
+    private var salioMs = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { GovTrackTema { Aplicacion() } }
+        setContent { GovTrackTema { Raiz(bloqueada) } }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        salioMs = SystemClock.elapsedRealtime()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (salioMs > 0 && SystemClock.elapsedRealtime() - salioMs > 60_000) bloqueada.value = true
+    }
+}
+
+/** Activación con código (una vez por teléfono) → desbloqueo con huella/PIN → la app. */
+@Composable
+private fun Raiz(bloqueada: MutableState<Boolean>) {
+    val activa by Sesion.activa.collectAsState()
+    if (!activa) {
+        ActivacionScreen(onActivada = { bloqueada.value = false })
+        return
+    }
+    val actividad = LocalContext.current as FragmentActivity
+    var mensaje by remember { mutableStateOf<String?>(null) }
+    var intento by remember { mutableIntStateOf(0) }
+    // La app queda montada debajo del bloqueo para no perder una captura a medias.
+    Box(Modifier.fillMaxSize()) {
+        Aplicacion()
+        if (bloqueada.value) {
+            BloqueoScreen(mensaje = mensaje, onDesbloquear = { intento++ })
+            LaunchedEffect(intento) {
+                if (!Bloqueo.disponible(actividad)) {
+                    mensaje = "Configura un PIN, patrón o huella en los ajustes del teléfono para usar la app."
+                } else {
+                    mensaje = null
+                    Bloqueo.pedir(actividad, alDesbloquear = { bloqueada.value = false }, alFallar = { mensaje = it })
+                }
+            }
+        }
     }
 }
 
@@ -226,7 +274,7 @@ private fun Aplicacion() {
 /** Fija la pantalla en vertical mientras se muestra la cámara y la libera al salir. */
 @Composable
 private fun Vertical(contenido: @Composable () -> Unit) {
-    val actividad = LocalContext.current as ComponentActivity
+    val actividad = LocalContext.current as FragmentActivity
     DisposableEffect(Unit) {
         actividad.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         onDispose { actividad.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
