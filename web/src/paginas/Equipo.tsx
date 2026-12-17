@@ -380,18 +380,17 @@ function IntegranteForm({
                   const lista = catalogo.datos.filter((x) => String(x.numero).includes(busca.trim()))
                   if (lista.length === 0) return <p className="nota">No hay secciones que coincidan.</p>
                   return lista.map((x) => {
-                    const ocupada = x.coordinador_id !== null && x.coordinador_id !== edicion?.id
+                    const otros = x.coordinadores.filter((k) => k.id !== edicion?.id)
                     return (
-                      <label key={x.id} className="opcion" style={ocupada ? { opacity: 0.55 } : undefined}>
+                      <label key={x.id} className="opcion">
                         <input
                           type="checkbox"
-                          disabled={ocupada}
                           checked={secciones.includes(x.numero)}
                           onChange={(e) => setSecciones(e.target.checked ? [...secciones, x.numero] : secciones.filter((v) => v !== x.numero))}
                         />
                         <span>
                           <span className="opcion-nombre">{x.numero}</span>
-                          {ocupada && <span className="nota">Ya la opera {x.coordinador}</span>}
+                          {otros.length > 0 && <span className="nota">También la opera {otros.map((k) => k.nombre).join(', ')}</span>}
                         </span>
                       </label>
                     )

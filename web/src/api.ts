@@ -96,8 +96,8 @@ export type Integrante = {
   secciones: number[]
 }
 
-/** Sección con su coordinador actual (null = libre), para el selector del formulario de Equipo. */
-export type SeccionEquipo = { id: number; numero: number; coordinador_id: number | null; coordinador: string | null }
+/** Sección con los coordinadores que la operan (puede haber varios), para el selector del formulario de Equipo. */
+export type SeccionEquipo = { id: number; numero: number; coordinadores: { id: number; nombre: string }[] }
 
 export type SeccionFila = {
   id: number

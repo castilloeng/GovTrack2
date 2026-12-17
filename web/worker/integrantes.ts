@@ -5,7 +5,7 @@ import { soloAdmin } from './usuarios'
 // Equipo de promoción (migración 0005): coordinadores de sección, líderes territoriales y promotores.
 // Solo el ADMIN (el coordinador general) los da de alta. Un integrante con acceso a la app tiene un usuario
 // LIDER (CAPTURISTA con solo_movil = 1); su teléfono se autoriza con los códigos de `dispositivos.ts`.
-// Un coordinador de sección tiene una o varias secciones (migración 0007, `integrante_seccion`); una sección, un solo coordinador.
+// Un coordinador de sección tiene una o varias secciones (migración 0007, `integrante_seccion`); una sección puede tener varios coordinadores (migración 0009).
 
 const integrantes = new Hono<Env>()
 
@@ -64,7 +64,7 @@ async function validarSuperior(c: Ctx, nivel: Nivel, municipioId: number, superi
 
 /**
  * Secciones (por número) del coordinador: obligatorias y al menos una para COORDINADOR_SECCION, no se admiten en los
- * demás niveles. Deben existir en el municipio y no tener ya otro coordinador. Devuelve los ids de sección.
+ * demás niveles. Deben existir en el municipio (una sección puede tener varios coordinadores). Devuelve los ids de sección.
  */
 async function validarSecciones(c: Ctx, nivel: Nivel, municipioId: number, v: unknown, integranteId: number | null): Promise<number[] | null> {
   if (nivel !== 'COORDINADOR_SECCION') {
@@ -81,17 +81,6 @@ async function validarSecciones(c: Ctx, nivel: Nivel, municipioId: number, v: un
     .all<{ id: number; numero: number }>()
   const faltan = numeros.filter((n) => !results.some((r) => r.numero === n))
   if (faltan.length) throw new ErrorApi(400, `No existe(n) la(s) sección(es) ${faltan.join(', ')} en este municipio`)
-  const { results: ocupadas } = await db
-    .prepare(
-      `SELECT s.numero, i.nombre FROM integrante_seccion x
-       JOIN integrante i ON i.id = x.integrante_id JOIN seccion s ON s.id = x.seccion_id
-       WHERE x.seccion_id IN (SELECT value FROM json_each(?)) AND x.integrante_id <> ?`,
-    )
-    .bind(JSON.stringify(results.map((r) => r.id)), integranteId ?? 0)
-    .all<{ numero: number; nombre: string }>()
-  if (ocupadas.length) {
-    throw new ErrorApi(409, ocupadas.map((o) => `La sección ${o.numero} ya tiene coordinador (${o.nombre})`).join('; '))
-  }
   return results.map((r) => r.id)
 }
 
@@ -130,20 +119,20 @@ integrantes.get('/municipios/:mid/integrantes', async (c) => {
   return c.json(results.map((r) => ({ ...r, secciones: JSON.parse(r.secciones) as number[] })))
 })
 
-// Secciones del municipio con su coordinador actual (null = libre): alimenta el selector de secciones del formulario.
+// Secciones del municipio con los coordinadores que las operan (puede ser más de uno): alimenta el selector del formulario.
 integrantes.get('/municipios/:mid/integrantes/secciones', async (c) => {
   await soloAdmin(c)
   const mid = idParam(c.req.param('mid'), 'municipio')
   const { results } = await c.env.DB.prepare(
-    `SELECT s.id, s.numero, i.id AS coordinador_id, i.nombre AS coordinador
-     FROM seccion s
-     LEFT JOIN integrante_seccion x ON x.seccion_id = s.id
-     LEFT JOIN integrante i ON i.id = x.integrante_id AND i.deleted_at IS NULL
-     WHERE s.municipio_id = ? ORDER BY s.numero`,
+    `SELECT s.id, s.numero,
+            (SELECT json_group_array(json_object('id', i.id, 'nombre', i.nombre))
+             FROM integrante_seccion x JOIN integrante i ON i.id = x.integrante_id AND i.deleted_at IS NULL
+             WHERE x.seccion_id = s.id) AS coordinadores
+     FROM seccion s WHERE s.municipio_id = ? ORDER BY s.numero`,
   )
     .bind(mid)
-    .all()
-  return c.json(results)
+    .all<{ coordinadores: string }>()
+  return c.json(results.map((r) => ({ ...r, coordinadores: JSON.parse(r.coordinadores) as { id: number; nombre: string }[] })))
 })
 
 // Alta. `acceso: true` crea también el usuario de la app (después se genera su código en Teléfonos).

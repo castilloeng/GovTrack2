@@ -1215,12 +1215,12 @@ export const openapi = {
       get: {
         tags: ['Equipo'],
         summary: 'Secciones del municipio con su coordinador',
-        description: 'Todas las secciones por número, con el coordinador de sección que la opera (`coordinador_id` y `coordinador` null si está libre). Alimenta el selector de secciones.',
+        description: 'Todas las secciones por número, con los coordinadores de sección que la operan (`coordinadores`, vacío si no tiene; una sección puede tener varios). Alimenta el selector de secciones.',
         parameters: [MID],
         responses: {
           '200': json({
             type: 'array',
-            items: { type: 'object', properties: { id: int, numero: int, coordinador_id: nullable('integer'), coordinador: nullable('string') } },
+            items: { type: 'object', properties: { id: int, numero: int, coordinadores: { type: 'array', items: { type: 'object', properties: { id: int, nombre: { type: 'string' } } } } } },
           }),
           ...SOLO_ADMIN,
         },
