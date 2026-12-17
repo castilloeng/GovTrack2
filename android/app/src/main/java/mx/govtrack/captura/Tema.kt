@@ -21,6 +21,8 @@ object Paleta {
     val Gris = Color(0xFF6B6266)
     val Aviso = Color(0xFF8A3D12) // --warn-fg
     val Error = Color(0xFFB3261E)
+    val Bloqueado = Color(0xFFE6EEF7) // campos de solo lectura (datos de la INE): azul tenue, no parece error
+    val BordeBloqueado = Color(0xFFC3D2E4)
     val Exito = Color(0xFF1F7A4D)
 }
 

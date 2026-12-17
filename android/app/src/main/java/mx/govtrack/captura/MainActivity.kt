@@ -162,11 +162,15 @@ private fun Aplicacion() {
         }
     }
 
+    // El frente leído, completado y corregido con el reverso (los datos que salen en los dos lados).
+    fun conciliado() = Conciliacion.conciliar(IneParser.parseFrente(textoFrente), IneParser.parseReverso(textoReverso))
+
     fun abrirFormulario(conLectura: Boolean) {
         val cat = Repositorio.catalogoLocal()
         catalogo = cat
         hayLectura = conLectura
-        form = Formulario.desdeIne(if (conLectura) IneParser.parseFrente(textoFrente) else null, cat, Repositorio.ultimos())
+        val lectura = if (conLectura) conciliado() else null
+        form = Formulario.desdeIne(lectura?.frente, cat, Repositorio.ultimos(), lectura?.problemas.orEmpty())
         paso = Paso.FORMULARIO
     }
 
@@ -276,7 +280,7 @@ private fun Aplicacion() {
             onVolver = { paso = if (hayLectura) Paso.CREDENCIAL else Paso.INICIO },
         )
 
-        Paso.LECTURA -> ResultadoScreen(textoFrente = textoFrente, textoReverso = textoReverso, analisis = listOfNotNull(analisisFrente?.let { "Frente: " + it.resumen() + it.motivos.joinToString("") { m -> "\n  · $m" } }, analisisReverso?.let { "Reverso: " + it.resumen() + it.motivos.joinToString("") { m -> "\n  · $m" } }), onVolver = { paso = Paso.FORMULARIO })
+        Paso.LECTURA -> ResultadoScreen(textoFrente = textoFrente, textoReverso = textoReverso, conciliacion = if (textoFrente.isNotBlank()) conciliado().let { c -> c.notas + c.problemas.values.map { "⚠ $it" } } else emptyList(), analisis = listOfNotNull(analisisFrente?.let { "Frente: " + it.resumen() + it.motivos.joinToString("") { m -> "\n  · $m" } }, analisisReverso?.let { "Reverso: " + it.resumen() + it.motivos.joinToString("") { m -> "\n  · $m" } }), onVolver = { paso = Paso.FORMULARIO })
     }
 
     // Tras conceder el permiso, se abre la cámara que se había pedido.
