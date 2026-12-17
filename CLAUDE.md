@@ -44,7 +44,7 @@ Se va a pasar de la app de escritorio a una **aplicación web multiusuario** sob
 ```
 web/
 ├── src/                 # Frontend React (TypeScript)
-├── worker/             # Worker: API con Hono bajo /api/* (index.ts, auth.ts, comun.ts, geografia.ts, estructura.ts, panel.ts, prioridad.ts, usuarios.ts, dispositivos.ts, ciudadanos.ts, openapi.ts)
+├── worker/             # Worker: API con Hono bajo /api/* (index.ts, auth.ts, comun.ts, geografia.ts, estructura.ts, panel.ts, prioridad.ts, usuarios.ts, dispositivos.ts, integrantes.ts, ciudadanos.ts, openapi.ts)
 ├── scripts/            # Utilidades locales (p. ej. seed_desde_desktop.py)
 ├── migrations/          # Migraciones D1 (0001_esquema_inicial.sql = esquema completo)
 ├── index.html           # Entrada de Vite
@@ -210,11 +210,12 @@ npm run deploy              # build + wrangler deploy (publica en Cloudflare)
 - **R2 antes de desplegar**: `wrangler.jsonc` declara el bucket `govtrack-archivos`. Hay que crearlo (`npx wrangler r2 bucket create govtrack-archivos`) **antes** de hacer push a `main`; si no, el deploy automático falla. Y aplicar la migración con `npm run db:migrate:remote`.
 - Son datos personales sensibles (credencial, opinión política, firma, ubicación): la app exige aceptar el aviso de privacidad (`consentimiento_at`) y el acceso se limita por rol y municipio.
 
-### Rediseño en curso: estructura de promovidos (decidido en conversación, NO implementado)
+### Rediseño en curso: estructura de promovidos (decidido en conversación; solo está implementado el alta del equipo)
 
 El modelo operador/enlace/asignación se va a reemplazar o ajustar por una **pirámide** (candidato → coordinador general → coordinador de sección → líder territorial → promotor → jefe de familia → promovido). Toda la definición, las reglas, lo descartado y las **preguntas pendientes** están en [`diseno/ESTRUCTURA_PROMOVIDOS.md`](diseno/ESTRUCTURA_PROMOVIDOS.md) (copia de la minuta en Claude Docs: https://claude.ai/artifact/PSPK4vGLuG8mcW1ZD3RmEH).
 
-- **No tocar el código ni el modelo de datos** hasta cerrar las preguntas pendientes (las responde el coordinador general, hermano de Rosain, administrador del sitio) y tener el visto bueno de Rosain. Siguió preguntándole lo que falte aunque se repita.
+- **Ya implementado (alta del equipo en el sitio)**: pantalla `/equipo` ("Coordinadores y promotores", solo ADMIN, `web/src/paginas/Equipo.tsx`), tabla `integrante` (migración `0005`: nivel `COORDINADOR_SECCION` / `LIDER_TERRITORIAL` / `PROMOTOR`, `superior_id` autorreferencia —null = depende del coordinador general—, `usuario_id` si tiene acceso a la app, borrado lógico, teléfono único entre activos) y API `web/worker/integrantes.ts`: `GET` y `POST /api/municipios/:mid/integrantes`, `PATCH` y `DELETE /api/integrantes/:id`. Jerarquía validada en la API: líder bajo coordinador de sección; promotor bajo líder o coordinador de sección. Con `acceso: true` se crea un usuario LIDER (email de relleno `integrante-<id>@app.govtrack.local`, no se usa para entrar) y el código de invitación se genera con `POST /api/usuarios/:id/dispositivos`. "Promovidos" de cada fila = ciudadanos con `created_by` = su usuario (aún no existe "depende de" ni jefe de familia). **Sin territorio** todavía (pregunta 2 de la minuta). Tras hacer deploy: `npm run db:migrate:remote` (0005).
+- **No tocar el resto del modelo de datos** (promovido con "depende de", jefe de familia, duplicados, mapa de calor; operadores/enlaces/asignaciones/Prioridad) hasta cerrar las preguntas pendientes (las responde el coordinador general, hermano de Rosain, administrador del sitio) y tener el visto bueno de Rosain. Siguió preguntándole lo que falte aunque se repita.
 - Reglas de redacción de la minuta: decir "coordinador general" (no su nombre) y no escribir "se acordó".
 - Puntos que cambian lo ya construido: el aviso de duplicado de la app (409) hoy muestra quién registró antes y no guarda el intento (debe ocultarse el nombre y guardarse el intento); el rol LIDER de la app se mapeará a los niveles que capturan; Prioridad depende de la meta de `operador_asignacion`.
 

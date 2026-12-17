@@ -5,6 +5,7 @@ import dispositivos from './dispositivos'
 import { cuerpo, ErrorApi, usuarioActual, type Env } from './comun'
 import estructura from './estructura'
 import geografia from './geografia'
+import integrantes from './integrantes'
 import { openapi, sinDocumentar } from './openapi'
 import panel from './panel'
 import prioridad from './prioridad'
@@ -159,6 +160,9 @@ app.route('/', prioridad)
 
 // Usuarios del sitio (solo ADMIN).
 app.route('/', usuarios)
+
+// Equipo de promoción (coordinadores de sección, líderes, promotores): solo ADMIN.
+app.route('/', integrantes)
 
 // Dispositivos de la app móvil: códigos de invitación y activación.
 app.route('/', dispositivos)

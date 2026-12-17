@@ -80,6 +80,20 @@ export type UsuarioFila = Usuario & {
   municipios: { id: number; nombre: string }[]
 }
 
+export type NivelIntegrante = 'COORDINADOR_SECCION' | 'LIDER_TERRITORIAL' | 'PROMOTOR'
+/** Persona del equipo de promoción. `capturados`: promovidos que registró; `telefonos`: teléfonos activos; `codigos`: códigos sin canjear. */
+export type Integrante = {
+  id: number
+  nivel: NivelIntegrante
+  nombre: string
+  telefono: string
+  superior_id: number | null
+  usuario_id: number | null
+  capturados: number
+  telefonos: number
+  codigos: number
+}
+
 export type SeccionFila = {
   id: number
   numero: number

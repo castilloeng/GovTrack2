@@ -10,6 +10,19 @@ export const ROL_NOMBRE: Record<Rol, string> = {
   LIDER: 'Líder (app móvil)',
 }
 
+export const NIVEL_NOMBRE = {
+  COORDINADOR_SECCION: 'Coordinador de sección',
+  LIDER_TERRITORIAL: 'Líder territorial',
+  PROMOTOR: 'Promotor',
+} as const
+
+/** De qué niveles puede colgar cada nivel (el coordinador de sección depende del coordinador general). */
+export const SUPERIORES = {
+  COORDINADOR_SECCION: [],
+  LIDER_TERRITORIAL: ['COORDINADOR_SECCION'],
+  PROMOTOR: ['LIDER_TERRITORIAL', 'COORDINADOR_SECCION'],
+} as const
+
 /** Umbral de "baja cobertura" (personas / lista nominal). Debe ser configurable. */
 export const UMBRAL_BAJA_COBERTURA = 3
 

@@ -35,6 +35,7 @@ const MENU: Grupo[] = [
     items: [
       { to: '/operadores', texto: 'Operadores y enlaces', icono: <IcoPersonas />, activo: empieza('/operadores') },
       { to: '/asignaciones', texto: 'Asignaciones', icono: <IcoLista />, activo: empieza('/asignaciones') },
+      { to: '/equipo', texto: 'Coordinadores y promotores', icono: <IcoUsuario />, activo: empieza('/equipo'), roles: ['ADMIN'] },
     ],
   },
   {

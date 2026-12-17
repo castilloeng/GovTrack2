@@ -224,6 +224,16 @@ Se implementan como variables CSS en `:root`. Los valores de color dependen del 
 - Tabla (paginada desde la API, ordenada por categoría y, dentro de cada una, por la cobertura más baja): Sección (enlace al detalle), Categoría, Margen *año*, Ganó (siglas y votos del ganador), Para ganar, Meta ("Sin operador" de alerta si no hay operadores), Votos estructura, Cobertura (barra; de alerta bajo 100 %) y Faltan (o la etiqueta ok "Cubre"). En iPad se ocultan Ganó y Votos estructura; en celular, tarjetas apiladas.
 - La efectividad es un supuesto: el valor real se obtiene marcando el día de la elección qué comprometidos votaron. No se usan los colores de los partidos (§4); las categorías se distinguen por etiqueta y texto, no solo por color.
 
+### Coordinadores y promotores (Estructura, sin maqueta; compuesta con §2–§4)
+
+Alta del equipo de promoción (`diseno/ESTRUCTURA_PROMOVIDOS.md`). Ruta `/equipo`, grupo "Estructura" del menú, **solo ADMIN** (el coordinador general).
+
+- **Árbol como tabla.** Primera fila fija "Coordinador general" con el total de promovidos; debajo, cada persona con sangría de 20 px por nivel (coordinador de sección → líder territorial → promotor, o promotor directo bajo un coordinador). Columnas: Persona (nombre + nivel), Teléfono, Promovidos (total de su rama y, si tiene gente debajo, "(n propios)"), App y acciones. En celular usa la tabla apilable (§8).
+- **App**: etiqueta `Teléfono activo`, `Código sin usar` (aviso), `Sin teléfono` o `Sin acceso` (gris).
+- **Acciones** como `link-btn` en la fila: "Agregar debajo" (solo coordinadores y líderes; precarga nivel y superior), "Editar", "Teléfonos" (o "Dar acceso" si aún no tiene usuario de la app) y "Baja" (con confirmación; no se permite si tiene gente debajo).
+- **Agregar persona** (hoja): nivel (radio), nombre, teléfono de 10 dígitos, "Depende de" (select filtrado por jerarquía; el coordinador de sección depende directo del coordinador general) y la casilla "Dar acceso a la app" (marcada por omisión). Al guardar con acceso, la misma hoja muestra el código de invitación una sola vez ("Listo" cierra).
+- Los códigos se administran después en **Teléfonos** (mismo componente que en Usuarios).
+
 ### Pantallas pendientes de diseñar
 Se construyen con los mismos componentes y layout:
 - **Configuración** (ADMIN): ver §6.

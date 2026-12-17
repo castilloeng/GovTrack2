@@ -9,6 +9,7 @@ import Importar from './paginas/Importar'
 import Configuracion from './paginas/Configuracion'
 import ApiDocs from './paginas/ApiDocs'
 import Usuarios from './paginas/Usuarios'
+import Equipo from './paginas/Equipo'
 import Asignaciones from './paginas/Asignaciones'
 import Prioridad from './paginas/Prioridad'
 import Pendiente from './paginas/Pendiente'
@@ -29,6 +30,7 @@ function Pantalla({ ruta }: { ruta: string }) {
   if (ruta === '/api-docs') return <ApiDocs />
   if (ruta === '/asignaciones') return <Asignaciones />
   if (ruta === '/usuarios') return <Usuarios />
+  if (ruta === '/equipo') return <Equipo />
   if (ruta === '/prioridad') return <Prioridad />
   return <Pendiente titulo="Página no encontrada" desc={`No existe la ruta ${ruta}.`} />
 }

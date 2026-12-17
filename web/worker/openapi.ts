@@ -65,6 +65,7 @@ export const openapi = {
     { name: 'Colonias', description: 'Colonias y su relación con las secciones.' },
     { name: 'Panel', description: 'Indicadores del municipio, resultados y actividad reciente.' },
     { name: 'Prioridad', description: 'Si la estructura del partido propio alcanza por sí sola los votos para ganar cada sección.' },
+    { name: 'Equipo', description: 'Equipo de promoción: coordinadores de sección, líderes territoriales y promotores. Solo ADMIN (el coordinador general).' },
     { name: 'Usuarios', description: 'Usuarios del sitio, su rol y sus municipios. Solo ADMIN. No se borran: se desactivan.' },
     { name: 'Captura móvil', description: 'Lo que usa la app Android: catálogos para capturar sin conexión, alta de ciudadanos, subida de fotos y firma, y los registros del propio líder.' },
     { name: 'Ciudadanos', description: 'Revisión del padrón de ciudadanos desde el sitio (ADMIN y CAPTURISTA). Trae datos personales sensibles.' },
@@ -105,6 +106,21 @@ export const openapi = {
           },
         },
         required: ['id', 'email', 'nombre', 'rol', 'activo', 'vinculado', 'municipios'],
+      },
+      Integrante: {
+        type: 'object',
+        properties: {
+          id: int,
+          nivel: { type: 'string', enum: ['COORDINADOR_SECCION', 'LIDER_TERRITORIAL', 'PROMOTOR'] },
+          nombre: { type: 'string' },
+          telefono: { type: 'string' },
+          superior_id: nullable('integer'),
+          usuario_id: { ...nullable('integer'), description: 'Su usuario de la app (rol LIDER), si tiene acceso.' },
+          capturados: { type: 'integer', description: 'Promovidos que registró (solo en el listado).' },
+          telefonos: { type: 'integer', description: 'Teléfonos activos (solo en el listado).' },
+          codigos: { type: 'integer', description: 'Códigos de invitación sin canjear (solo en el listado).' },
+        },
+        required: ['id', 'nivel', 'nombre', 'telefono', 'superior_id', 'usuario_id'],
       },
       UsuarioEntrada: {
         type: 'object',
@@ -1095,6 +1111,72 @@ export const openapi = {
           ...SOLO_ADMIN,
           '409': err('Ya hay un usuario con ese email.'),
         },
+      },
+    },
+    '/municipios/{mid}/integrantes': {
+      get: {
+        tags: ['Equipo'],
+        summary: 'Equipo de promoción del municipio',
+        description:
+          'Coordinadores de sección, líderes territoriales y promotores activos, sin paginar; el cliente arma el árbol con `superior_id` (null = depende directo del coordinador general). ' +
+          '`capturados` son los promovidos que registró con su usuario de la app; `telefonos` los teléfonos activos y `codigos` los códigos de invitación sin canjear.',
+        parameters: [MID],
+        responses: {
+          '200': json({ type: 'array', items: ref('Integrante') }),
+          ...SOLO_ADMIN,
+        },
+      },
+      post: {
+        tags: ['Equipo'],
+        summary: 'Dar de alta a una persona del equipo',
+        description:
+          'Solo el ADMIN (coordinador general). Jerarquía: un coordinador de sección no lleva `superior_id`; un líder territorial depende de un coordinador de sección; un promotor depende de un líder o de un coordinador de sección. ' +
+          'Con `acceso: true` crea también su usuario de la app (rol LIDER); el código de invitación se genera después con `POST /usuarios/{id}/dispositivos`.',
+        parameters: [MID],
+        requestBody: cuerpo({
+          type: 'object',
+          required: ['nivel', 'nombre', 'telefono'],
+          properties: {
+            nivel: { type: 'string', enum: ['COORDINADOR_SECCION', 'LIDER_TERRITORIAL', 'PROMOTOR'] },
+            nombre: { type: 'string' },
+            telefono: { type: 'string', description: '10 dígitos (se aceptan espacios, guiones y paréntesis).' },
+            superior_id: { ...nullable('integer'), description: 'Id de quien es su superior; obligatorio salvo para un coordinador de sección.' },
+            acceso: { type: 'boolean', description: 'Crear su usuario de la app.' },
+          },
+        }),
+        responses: {
+          '201': json(ref('Integrante'), 'Persona creada (sin conteos).'),
+          '400': err('Datos inválidos, nivel o superior no permitido.'),
+          ...SOLO_ADMIN,
+          '404': err('El municipio no existe.'),
+          '409': err('Ya hay alguien con ese teléfono en el equipo.'),
+        },
+      },
+    },
+    '/integrantes/{id}': {
+      patch: {
+        tags: ['Equipo'],
+        summary: 'Editar a una persona del equipo',
+        description: 'Cambia `nombre`, `telefono` o `superior_id` (campos presentes). `acceso: true` crea su usuario de la app si aún no lo tiene. El nivel no se cambia.',
+        parameters: [path('id', 'Id de la persona del equipo.')],
+        requestBody: cuerpo({
+          type: 'object',
+          properties: { nombre: { type: 'string' }, telefono: { type: 'string' }, superior_id: nullable('integer'), acceso: { type: 'boolean' } },
+        }),
+        responses: {
+          '200': json(ref('Integrante')),
+          '400': err('Datos inválidos o superior no permitido.'),
+          ...SOLO_ADMIN,
+          '404': err('La persona no existe.'),
+          '409': err('Ya hay alguien con ese teléfono en el equipo.'),
+        },
+      },
+      delete: {
+        tags: ['Equipo'],
+        summary: 'Dar de baja a una persona del equipo',
+        description: 'Baja lógica. Corta su acceso a la app (usuario inactivo y teléfonos revocados); sus registros de promovidos se conservan. No se puede si tiene personas debajo.',
+        parameters: [path('id', 'Id de la persona del equipo.')],
+        responses: { '200': json(Ok), ...SOLO_ADMIN, '404': err('La persona no existe.'), '409': err('Tiene personas debajo.') },
       },
     },
     '/usuarios/{id}/dispositivos': {
