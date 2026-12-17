@@ -5,7 +5,7 @@ import DispositivosHoja from '../componentes/DispositivosHoja'
 import { Encabezado } from '../componentes/ui'
 import { useContexto } from '../componentes/Contexto'
 import { Formulario, useEnvio } from '../componentes/FormulariosGeografia'
-import { api, useApi, type Integrante, type NivelIntegrante } from '../api'
+import { api, useApi, type Integrante, type NivelIntegrante, type SeccionEquipo } from '../api'
 import { NIVEL_NOMBRE, SUPERIORES } from '../datos'
 import { cuando, n } from '../formato'
 import { IcoMas } from '../iconos'
@@ -120,6 +120,7 @@ export default function Equipo() {
                   <tr>
                     <th>Persona</th>
                     <th>Teléfono</th>
+                    <th>Secciones</th>
                     <th className="r">Promovidos</th>
                     <th>App</th>
                     <th aria-label="Acciones" />
@@ -134,13 +135,14 @@ export default function Equipo() {
                       </div>
                     </td>
                     <td />
+                    <td />
                     <td className="r num">{n(total)}</td>
                     <td />
                     <td />
                   </tr>
                   {filas.length === 0 && (
                     <tr>
-                      <td colSpan={5} className="vacio">
+                      <td colSpan={6} className="vacio">
                         Todavía no hay nadie. Agrega al primer coordinador de sección.
                       </td>
                     </tr>
@@ -154,6 +156,9 @@ export default function Equipo() {
                         </div>
                       </td>
                       <td data-label="Teléfono" className="ancho num">{i.telefono}</td>
+                      <td data-label="Secciones" className="num">
+                        {i.secciones.length ? i.secciones.join(', ') : <span className="muted">—</span>}
+                      </td>
                       <td data-label="Promovidos" className="r num" title={i.hijos.length ? `Propios: ${n(i.capturados)}. Con su rama: ${n(i.rama)}` : undefined}>
                         {n(i.rama)}
                         {i.hijos.length > 0 && i.capturados > 0 && <span className="muted"> ({n(i.capturados)} propios)</span>}
@@ -244,6 +249,9 @@ function IntegranteForm({
   const [telefono, setTelefono] = useState(edicion?.telefono ?? '')
   const [superior, setSuperior] = useState<number | ''>(edicion?.superior_id ?? (formulario.modo === 'nuevo' ? formulario.superior : null) ?? '')
   const [acceso, setAcceso] = useState(true)
+  const [secciones, setSecciones] = useState<number[]>(edicion?.secciones ?? [])
+  const [busca, setBusca] = useState('')
+  const catalogo = useApi<SeccionEquipo[]>(`/municipios/${municipioId}/integrantes/secciones`)
   const [codigo, setCodigo] = useState<{ codigo: string; expira_at: string; nombre: string } | null>(null)
 
   const posibles = equipo.filter((i) => (SUPERIORES[nivel] as readonly string[]).includes(i.nivel) && i.id !== edicion?.id)
@@ -255,8 +263,10 @@ function IntegranteForm({
   const { guardando, error, enviar } = useEnvio(async () => {
     if (!/^\d{10}$/.test(telefono.replace(/[\s()-]/g, ''))) throw new Error('El teléfono debe tener 10 dígitos')
     if (nivel !== 'COORDINADOR_SECCION' && superior === '') throw new Error('Elige de quién depende')
+    if (nivel === 'COORDINADOR_SECCION' && secciones.length === 0) throw new Error('Elige al menos una sección')
     const datos: Record<string, unknown> = { nombre, telefono }
     if (nivel !== 'COORDINADOR_SECCION') datos.superior_id = superior
+    else datos.secciones = secciones
     if (edicion) {
       await api(`/integrantes/${edicion.id}`, { metodo: 'PATCH', datos })
       onGuardado()
@@ -333,6 +343,63 @@ function IntegranteForm({
               </span>
             )}
           </label>
+        )}
+        {nivel === 'COORDINADOR_SECCION' && (
+          <fieldset className="opciones">
+            <legend>Secciones que va a operar ({secciones.length})</legend>
+            <input
+              type="search"
+              inputMode="numeric"
+              placeholder="Buscar sección…"
+              aria-label="Buscar sección"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+            />
+            {secciones.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '8px 0' }}>
+                {[...secciones]
+                  .sort((a, b) => a - b)
+                  .map((num) => (
+                    <button
+                      key={num}
+                      type="button"
+                      className="tag"
+                      aria-label={`Quitar la sección ${num}`}
+                      onClick={() => setSecciones(secciones.filter((x) => x !== num))}
+                    >
+                      {num} ×
+                    </button>
+                  ))}
+              </div>
+            )}
+            <div style={{ maxHeight: 220, overflowY: 'auto' }}>
+              {!catalogo.datos ? (
+                <p className="nota">{catalogo.error ? catalogo.error.message : 'Cargando secciones…'}</p>
+              ) : (
+                (() => {
+                  const lista = catalogo.datos.filter((x) => String(x.numero).includes(busca.trim()))
+                  if (lista.length === 0) return <p className="nota">No hay secciones que coincidan.</p>
+                  return lista.map((x) => {
+                    const ocupada = x.coordinador_id !== null && x.coordinador_id !== edicion?.id
+                    return (
+                      <label key={x.id} className="opcion" style={ocupada ? { opacity: 0.55 } : undefined}>
+                        <input
+                          type="checkbox"
+                          disabled={ocupada}
+                          checked={secciones.includes(x.numero)}
+                          onChange={(e) => setSecciones(e.target.checked ? [...secciones, x.numero] : secciones.filter((v) => v !== x.numero))}
+                        />
+                        <span>
+                          <span className="opcion-nombre">{x.numero}</span>
+                          {ocupada && <span className="nota">Ya la opera {x.coordinador}</span>}
+                        </span>
+                      </label>
+                    )
+                  })
+                })()
+              )}
+            </div>
+          </fieldset>
         )}
         {!edicion && (
           <fieldset className="opciones">

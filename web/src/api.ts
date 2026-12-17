@@ -92,7 +92,12 @@ export type Integrante = {
   capturados: number
   telefonos: number
   codigos: number
+  /** Números de sección (solo coordinadores de sección). */
+  secciones: number[]
 }
+
+/** Sección con su coordinador actual (null = libre), para el selector del formulario de Equipo. */
+export type SeccionEquipo = { id: number; numero: number; coordinador_id: number | null; coordinador: string | null }
 
 export type SeccionFila = {
   id: number

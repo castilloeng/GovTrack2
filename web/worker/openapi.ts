@@ -126,6 +126,7 @@ export const openapi = {
           capturados: { type: 'integer', description: 'Promovidos que registró (solo en el listado).' },
           telefonos: { type: 'integer', description: 'Teléfonos activos (solo en el listado).' },
           codigos: { type: 'integer', description: 'Códigos de invitación sin canjear (solo en el listado).' },
+          secciones: { type: 'array', items: { type: 'integer' }, description: 'Números de sección que opera (solo coordinadores de sección; una sección tiene un solo coordinador).' },
         },
         required: ['id', 'nivel', 'nombre', 'telefono', 'superior_id', 'usuario_id'],
       },
@@ -1150,14 +1151,30 @@ export const openapi = {
             telefono: { type: 'string', description: '10 dígitos (se aceptan espacios, guiones y paréntesis).' },
             superior_id: { ...nullable('integer'), description: 'Id de quien es su superior; obligatorio salvo para un coordinador de sección.' },
             acceso: { type: 'boolean', description: 'Crear su usuario de la app.' },
+            secciones: { type: 'array', items: { type: 'integer' }, description: 'Números de sección que operará; una o más, obligatorio para un coordinador de sección y no se admite en los demás niveles.' },
           },
         }),
         responses: {
           '201': json(ref('Integrante'), 'Persona creada (sin conteos).'),
-          '400': err('Datos inválidos, nivel o superior no permitido.'),
+          '400': err('Datos inválidos, nivel o superior no permitido, o secciones faltantes o inexistentes.'),
           ...SOLO_ADMIN,
           '404': err('El municipio no existe.'),
-          '409': err('Ya hay alguien con ese teléfono en el equipo.'),
+          '409': err('Ya hay alguien con ese teléfono en el equipo, o una sección ya tiene coordinador.'),
+        },
+      },
+    },
+    '/municipios/{mid}/integrantes/secciones': {
+      get: {
+        tags: ['Equipo'],
+        summary: 'Secciones del municipio con su coordinador',
+        description: 'Todas las secciones por número, con el coordinador de sección que la opera (`coordinador_id` y `coordinador` null si está libre). Alimenta el selector de secciones.',
+        parameters: [MID],
+        responses: {
+          '200': json({
+            type: 'array',
+            items: { type: 'object', properties: { id: int, numero: int, coordinador_id: nullable('integer'), coordinador: nullable('string') } },
+          }),
+          ...SOLO_ADMIN,
         },
       },
     },
@@ -1169,14 +1186,14 @@ export const openapi = {
         parameters: [path('id', 'Id de la persona del equipo.')],
         requestBody: cuerpo({
           type: 'object',
-          properties: { nombre: { type: 'string' }, telefono: { type: 'string' }, superior_id: nullable('integer'), acceso: { type: 'boolean' } },
+          properties: { nombre: { type: 'string' }, telefono: { type: 'string' }, superior_id: nullable('integer'), acceso: { type: 'boolean' }, secciones: { type: 'array', items: { type: 'integer' }, description: 'Reemplaza las secciones del coordinador de sección (al menos una).' } },
         }),
         responses: {
           '200': json(ref('Integrante')),
-          '400': err('Datos inválidos o superior no permitido.'),
+          '400': err('Datos inválidos, superior no permitido o secciones inexistentes.'),
           ...SOLO_ADMIN,
           '404': err('La persona no existe.'),
-          '409': err('Ya hay alguien con ese teléfono en el equipo.'),
+          '409': err('Ya hay alguien con ese teléfono en el equipo, o una sección ya tiene otro coordinador.'),
         },
       },
       delete: {
