@@ -1025,7 +1025,7 @@ export const openapi = {
         summary: 'Subir o reemplazar una foto o la firma',
         description:
           'El cuerpo es la imagen tal cual (`image/jpeg`, `image/png` o `image/webp`, máximo 6 MB); se comprueba que el contenido corresponda al `Content-Type`. ' +
-          'Se guarda en R2. Solo quien capturó el registro, o un ADMIN. Repetir la petición reemplaza el archivo.',
+          'Se guarda en R2 como `ciudadanos/<CURP>/<tipo>.<ext>` (`ciudadanos/sin-curp/<id>/...` si el registro no tiene CURP). Solo quien capturó el registro, o un ADMIN. Repetir la petición reemplaza el archivo.',
         parameters: [path('uuid', 'Uuid del registro.', { type: 'string', format: 'uuid' }), path('tipo', 'Qué archivo es.', ref('TipoArchivo'))],
         requestBody: {
           required: true,

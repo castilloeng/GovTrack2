@@ -278,7 +278,7 @@ ciudadanos.put('/movil/ciudadanos/:uuid/archivos/:tipo', async (c) => {
   const u = await capturador(c)
   const uuid = uuidParam(c.req.param('uuid'))
   const tipo = tipoArchivo(c.req.param('tipo'))
-  const reg = await c.env.DB.prepare('SELECT id, created_by FROM ciudadano WHERE uuid = ? AND deleted_at IS NULL').bind(uuid).first<{ id: number; created_by: number }>()
+  const reg = await c.env.DB.prepare('SELECT id, created_by, curp FROM ciudadano WHERE uuid = ? AND deleted_at IS NULL').bind(uuid).first<{ id: number; created_by: number; curp: string | null }>()
   if (!reg) throw new ErrorApi(404, 'El registro no existe')
   if (reg.created_by !== u.id && u.rol !== 'ADMIN') throw new ErrorApi(403, 'Solo quien capturó el registro puede subir sus archivos')
 
@@ -290,8 +290,14 @@ ciudadanos.put('/movil/ciudadanos/:uuid/archivos/:tipo', async (c) => {
   if (datos.byteLength > MAX_ARCHIVO) throw new ErrorApi(400, 'El archivo pesa más de 6 MB')
   if (!firma(new Uint8Array(datos, 0, Math.min(12, datos.byteLength)))) throw new ErrorApi(400, 'El contenido no corresponde al Content-Type')
 
-  const clave = `ciudadanos/${reg.id}/${tipo.toLowerCase()}`
+  // Carpeta por CURP para encontrar las fotos de una persona en R2: ciudadanos/<CURP>/ine_frente.jpg. Sin CURP
+  // (captura manual) se usa el id. La BD guarda la clave exacta (`clave_r2`), así que el sitio no depende de este nombre.
+  const ext = mime === 'image/jpeg' ? 'jpg' : mime === 'image/png' ? 'png' : 'webp'
+  const carpeta = reg.curp ? reg.curp : `sin-curp/${reg.id}`
+  const clave = `ciudadanos/${carpeta}/${tipo.toLowerCase()}.${ext}`
+  const previa = await c.env.DB.prepare('SELECT clave_r2 FROM ciudadano_archivo WHERE ciudadano_id = ? AND tipo = ?').bind(reg.id, tipo).first<{ clave_r2: string }>()
   await c.env.ARCHIVOS.put(clave, datos, { httpMetadata: { contentType: mime } })
+  if (previa && previa.clave_r2 !== clave) await c.env.ARCHIVOS.delete(previa.clave_r2)
   await c.env.DB.prepare(
     `INSERT INTO ciudadano_archivo (ciudadano_id, tipo, clave_r2, mime, bytes) VALUES (?1, ?2, ?3, ?4, ?5)
      ON CONFLICT (ciudadano_id, tipo) DO UPDATE SET clave_r2 = ?3, mime = ?4, bytes = ?5,
