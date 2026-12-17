@@ -3,12 +3,10 @@ import auth from './auth'
 import ciudadanos from './ciudadanos'
 import dispositivos from './dispositivos'
 import { cuerpo, ErrorApi, usuarioActual, type Env } from './comun'
-import estructura from './estructura'
 import geografia from './geografia'
 import integrantes from './integrantes'
 import { openapi, sinDocumentar } from './openapi'
 import panel from './panel'
-import prioridad from './prioridad'
 import usuarios from './usuarios'
 
 const TEMAS = ['verde', 'azul', 'naranja', 'guinda']
@@ -73,12 +71,6 @@ app.get('/me', async (c) => {
   return c.json({ ...u, captura_manual: !!u.captura_manual })
 })
 
-// Catálogo de partidos (selector del partido propio en Configuración).
-app.get('/partidos', async (c) => {
-  const { results } = await c.env.DB.prepare('SELECT id, siglas, nombre FROM partido ORDER BY siglas').all()
-  return c.json(results)
-})
-
 // Ajustes globales del sitio (DISENO.md §6): lo leen todos, solo el ADMIN los cambia.
 // Sin sesión solo se entrega el tema (se pinta también en el login); el resto exige sesión.
 app.get('/configuracion', async (c) => {
@@ -105,58 +97,11 @@ app.put('/configuracion/tema', async (c) => {
   return c.json({ tema: body.tema })
 })
 
-// Ajustes de Prioridad (solo ADMIN): `partido_propio` (siglas del catálogo, o null para quitarlo) y
-// `efectividad` (1–100: % de las personas comprometidas que se espera que voten por el partido).
-app.patch('/configuracion', async (c) => {
-  const u = (await usuarioActual(c))!
-  if (u.rol !== 'ADMIN') throw new ErrorApi(403, 'Solo el administrador puede cambiar la configuración')
-  const body = await cuerpo<{ partido_propio: unknown; efectividad: unknown }>(c)
-  const cambios: [string, string | null][] = []
-  if ('partido_propio' in body) {
-    const v = body.partido_propio
-    if (v === null) cambios.push(['partido_propio', null])
-    else {
-      if (typeof v !== 'string') throw new ErrorApi(400, 'partido_propio debe ser las siglas de un partido o null')
-      const partido = await c.env.DB.prepare('SELECT siglas FROM partido WHERE siglas = ?').bind(v.trim()).first<{ siglas: string }>()
-      if (!partido) throw new ErrorApi(400, `El partido ${v} no está en el catálogo`)
-      cambios.push(['partido_propio', partido.siglas])
-    }
-  }
-  if ('efectividad' in body) {
-    const v = body.efectividad
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 100) throw new ErrorApi(400, 'efectividad debe ser un entero de 1 a 100')
-    cambios.push(['efectividad', String(v)])
-  }
-  if (cambios.length === 0) throw new ErrorApi(400, 'Nada que cambiar; usa partido_propio o efectividad')
-  const db = c.env.DB
-  await db.batch(
-    cambios.map(([clave, valor]) =>
-      valor === null
-        ? db.prepare('DELETE FROM configuracion WHERE clave = ?').bind(clave)
-        : db
-            .prepare(
-              `INSERT INTO configuracion (clave, valor, updated_by) VALUES (?1, ?2, ?3)
-               ON CONFLICT (clave) DO UPDATE SET valor = ?2, updated_by = ?3,
-                 updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')`,
-            )
-            .bind(clave, valor, u.id),
-    ),
-  )
-  const { results } = await db.prepare('SELECT clave, valor FROM configuracion').all<{ clave: string; valor: string }>()
-  return c.json(Object.fromEntries(results.map((r) => [r.clave, r.valor])))
-})
-
 // Procesos, secciones y colonias.
 app.route('/', geografia)
 
-// Operadores, enlaces, personas y asignaciones.
-app.route('/', estructura)
-
 // Panel del municipio: indicadores, resultados y actividad reciente.
 app.route('/', panel)
-
-// Prioridad por sección: resultado del partido propio × estructura.
-app.route('/', prioridad)
 
 // Usuarios del sitio (solo ADMIN).
 app.route('/', usuarios)

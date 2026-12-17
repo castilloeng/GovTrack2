@@ -59,8 +59,8 @@ Campo "confirmado" y "título" (errores del diagrama), "Operador político" como
 
 ## Preguntas pendientes (para el coordinador general salvo que se indique)
 
-1. ¿Qué pasa con lo anterior: operadores, enlaces, asignaciones por colonia y la meta de la pantalla Prioridad? Hoy cada operador tiene sección, colonia, 1 o 2 enlaces y una meta; opciones: conservarlo, reemplazarlo por la estructura nueva o archivarlo. Los datos actuales son de prueba.
-2. ¿Qué territorio tiene cada nivel? El coordinador de sección tiene una sección (¿puede tener varias?); falta el del líder territorial y el promotor (colonia, sección o ninguno).
+1. **Resuelta (2026-12-17): quedan fuera del sitio** (operadores, enlaces, asignaciones y Prioridad se quitaron). ~~¿Qué pasa con lo anterior: operadores, enlaces, asignaciones por colonia y la meta de la pantalla Prioridad?~~ Hoy cada operador tiene sección, colonia, 1 o 2 enlaces y una meta; opciones: conservarlo, reemplazarlo por la estructura nueva o archivarlo. Los datos actuales son de prueba.
+2. ¿Qué territorio tiene cada nivel? **El coordinador de sección tiene una o varias secciones (resuelto 2026-12-17; una sección, un solo coordinador).** falta el del líder territorial y el promotor (colonia, sección o ninguno).
 3. Si alguien captura a un promovido cuya sección de la INE no es la suya: ¿se permite, se avisa o se bloquea? Propuesta: permitir y avisar si el territorio no está definido.
 4. ¿Se fijan metas de promovidos por promotor, líder o coordinador? ¿A qué nivel? (Prioridad compara una meta contra los votos para ganar una sección.)
 5. Mapa de calor: el 80 % ¿se calcula sobre la lista nominal de la sección (propuesta; ya está cargada por casilla) o sobre otra base?

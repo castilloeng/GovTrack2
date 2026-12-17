@@ -23,6 +23,9 @@ val CAMPOS_INE = linkedMapOf(
     "vigencia" to "Vigencia",
 )
 
+/** Lo que se muestra al pedir repetir las fotos: los campos de la INE más el reverso (zona MRZ). */
+val CAMPOS_LECTURA = LinkedHashMap(CAMPOS_INE).apply { put("reverso", "Reverso (líneas < < <)") }
+
 val ESTATUS = listOf(
     "SIMPATIZANTE" to "Simpatizante",
     "MILITANTE" to "Militante",
@@ -68,6 +71,8 @@ data class Formulario(
     val notas: String = "",
     /** La persona aceptó el aviso de privacidad. */
     val acepto: Boolean = false,
+    /** Campos que no se leyeron bien o contradicen al reverso (campo → motivo); con ellos hay que repetir las fotos. */
+    val problemas: Map<String, String> = emptyMap(),
 ) {
     fun nombreCompleto(): String = listOf(nombres, apellidoPaterno, apellidoMaterno).map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
 
@@ -75,9 +80,15 @@ data class Formulario(
 
     /** Campo → mensaje. Vacío = se puede guardar. Las claves son los nombres de los campos de esta clase. */
     fun errores(catalogo: CatalogoLocal? = null, desdeIne: Boolean = false): Map<String, String> = buildMap {
+        if (desdeIne) putAll(problemas)
         // Con las fotos, estos datos no se pueden teclear: si no se leyeron, hay que repetir la foto.
         if (desdeIne && curp.isBlank()) put("curp", "No se leyó la CURP")
         if (desdeIne && claveElector.isBlank()) put("claveElector", "No se leyó la clave de elector")
+        // El apellido materno puede no existir; el resto de la credencial siempre lo trae.
+        if (desdeIne && fechaNacimiento.isBlank()) put("fechaNacimiento", "No se leyó la fecha de nacimiento")
+        if (desdeIne && domicilio.isBlank()) put("domicilio", "No se leyó el domicilio")
+        if (desdeIne && anioRegistro.isBlank()) put("anioRegistro", "No se leyó el año de registro")
+        if (desdeIne && vigencia.isBlank()) put("vigencia", "No se leyó la vigencia")
         if (nombres.isBlank()) put("nombres", "Escribe el nombre")
         if (apellidoPaterno.isBlank()) put("apellidoPaterno", "Escribe el apellido paterno")
         if (sexo != "H" && sexo != "M") put("sexo", "Elige hombre o mujer")
@@ -141,7 +152,7 @@ data class Formulario(
 
     companion object {
         /** Prellena el formulario con lo que leyó el OCR (si hay) y con los últimos valores usados. */
-        fun desdeIne(f: Frente?, catalogo: CatalogoLocal?, ultimos: Map<String, String> = emptyMap()): Formulario {
+        fun desdeIne(f: Frente?, catalogo: CatalogoLocal?, ultimos: Map<String, String> = emptyMap(), problemas: Map<String, String> = emptyMap()): Formulario {
             val base = Formulario(
                 zona = ultimos["zona"].orEmpty(),
                 ruta = ultimos["ruta"].orEmpty(),
@@ -167,6 +178,7 @@ data class Formulario(
                 anioRegistro = f.anioRegistro.orEmpty(),
                 vigencia = f.vigencia.orEmpty(),
                 coloniaId = catalogo?.let { Sugerencias.colonia(domicilio, seccion, it)?.id },
+                problemas = problemas,
             )
         }
     }

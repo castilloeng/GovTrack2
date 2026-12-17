@@ -13,7 +13,7 @@ object Marco {
 
     private const val ANCHO_MAXIMO = 0.88f // del ancho de la vista
     private const val ALTO_MAXIMO = 0.6f // del alto de la vista
-    private const val CENTRO_VERTICAL = 0.46f // un poco arriba del centro: abajo van los botones
+    private const val CENTRO_VERTICAL = 0.5f // al centro de la pantalla: entre los textos de arriba y los botones de abajo
 
     /** Marco centrado para una vista de [ancho] x [alto] (en vertical ocupa casi todo el ancho). */
     fun fracciones(ancho: Float, alto: Float): Fraccion {

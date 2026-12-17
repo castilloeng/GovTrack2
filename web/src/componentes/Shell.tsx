@@ -9,13 +9,10 @@ import {
   IcoBuscar,
   IcoCodigo,
   IcoDescarga,
-  IcoDiana,
   IcoFlecha,
-  IcoLista,
   IcoMapa,
   IcoMenu,
   IcoPanel,
-  IcoPersonas,
   IcoPin,
   IcoUsuario,
   IcoAtras,
@@ -33,8 +30,6 @@ const MENU: Grupo[] = [
   {
     titulo: 'Estructura',
     items: [
-      { to: '/operadores', texto: 'Operadores y enlaces', icono: <IcoPersonas />, activo: empieza('/operadores') },
-      { to: '/asignaciones', texto: 'Asignaciones', icono: <IcoLista />, activo: empieza('/asignaciones') },
       { to: '/equipo', texto: 'Coordinadores y promotores', icono: <IcoUsuario />, activo: empieza('/equipo'), roles: ['ADMIN'] },
     ],
   },
@@ -43,7 +38,6 @@ const MENU: Grupo[] = [
     items: [
       { to: '/secciones', texto: 'Secciones y colonias', icono: <IcoMapa />, activo: (r) => empieza('/secciones')(r) || empieza('/colonias')(r) },
       { to: '/resultados', texto: 'Resultados', icono: <IcoBarras />, activo: empieza('/resultados') },
-      { to: '/prioridad', texto: 'Prioridad', icono: <IcoDiana />, activo: empieza('/prioridad') },
     ],
   },
   {

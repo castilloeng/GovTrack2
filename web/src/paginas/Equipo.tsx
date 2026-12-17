@@ -5,9 +5,9 @@ import DispositivosHoja from '../componentes/DispositivosHoja'
 import { Encabezado } from '../componentes/ui'
 import { useContexto } from '../componentes/Contexto'
 import { Formulario, useEnvio } from '../componentes/FormulariosGeografia'
-import { api, useApi, type Integrante, type NivelIntegrante } from '../api'
+import { api, useApi, type Integrante, type NivelIntegrante, type Pagina, type SeccionFila } from '../api'
 import { NIVEL_NOMBRE, SUPERIORES } from '../datos'
-import { cuando, n } from '../formato'
+import { cuando, n, numSeccion } from '../formato'
 import { IcoMas } from '../iconos'
 
 // Equipo de promoción (Administración → Estructura). Solo el ADMIN (coordinador general) da de alta coordinadores de
@@ -151,6 +151,13 @@ export default function Equipo() {
                         <div style={{ fontWeight: 600 }}>{i.nombre}</div>
                         <div className="nota" style={{ fontWeight: 400 }}>
                           {NIVEL_NOMBRE[i.nivel]}
+                          {i.nivel === 'COORDINADOR_SECCION' && i.secciones.length > 0 && (
+                            <>
+                              {' · '}
+                              {i.secciones.length === 1 ? 'Sección ' : 'Secciones '}
+                              <span className="num">{i.secciones.map(numSeccion).join(', ')}</span>
+                            </>
+                          )}
                         </div>
                       </td>
                       <td data-label="Teléfono" className="ancho num">{i.telefono}</td>
@@ -244,6 +251,7 @@ function IntegranteForm({
   const [telefono, setTelefono] = useState(edicion?.telefono ?? '')
   const [superior, setSuperior] = useState<number | ''>(edicion?.superior_id ?? (formulario.modo === 'nuevo' ? formulario.superior : null) ?? '')
   const [acceso, setAcceso] = useState(true)
+  const [secciones, setSecciones] = useState<number[]>(edicion?.secciones ?? [])
   const [codigo, setCodigo] = useState<{ codigo: string; expira_at: string; nombre: string } | null>(null)
 
   const posibles = equipo.filter((i) => (SUPERIORES[nivel] as readonly string[]).includes(i.nivel) && i.id !== edicion?.id)
@@ -255,8 +263,10 @@ function IntegranteForm({
   const { guardando, error, enviar } = useEnvio(async () => {
     if (!/^\d{10}$/.test(telefono.replace(/[\s()-]/g, ''))) throw new Error('El teléfono debe tener 10 dígitos')
     if (nivel !== 'COORDINADOR_SECCION' && superior === '') throw new Error('Elige de quién depende')
+    if (nivel === 'COORDINADOR_SECCION' && secciones.length === 0) throw new Error('Elige al menos una sección')
     const datos: Record<string, unknown> = { nombre, telefono }
     if (nivel !== 'COORDINADOR_SECCION') datos.superior_id = superior
+    else datos.secciones = secciones
     if (edicion) {
       await api(`/integrantes/${edicion.id}`, { metodo: 'PATCH', datos })
       onGuardado()
@@ -315,7 +325,10 @@ function IntegranteForm({
           <input required type="tel" inputMode="numeric" autoComplete="off" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
         </label>
         {nivel === 'COORDINADOR_SECCION' ? (
-          <p className="nota">Depende directo del coordinador general.</p>
+          <>
+            <p className="nota">Depende directo del coordinador general.</p>
+            <SeccionesCampo municipioId={municipioId} elegidas={secciones} onCambio={setSecciones} />
+          </>
         ) : (
           <label className="campo">
             Depende de
@@ -348,5 +361,78 @@ function IntegranteForm({
         )}
       </Formulario>
     </Hoja>
+  )
+}
+
+/**
+ * Secciones del coordinador: una o varias. Se elige entre las que aún no tienen coordinador (más las que ya son
+ * suyas) o se escribe el número. Una sección tiene un solo coordinador; la API lo vuelve a validar.
+ */
+function SeccionesCampo({ municipioId, elegidas, onCambio }: { municipioId: number; elegidas: number[]; onCambio: (v: number[]) => void }) {
+  const [texto, setTexto] = useState('')
+  const [aviso, setAviso] = useState('')
+  const libres = useApi<Pagina<SeccionFila>>(`/municipios/${municipioId}/secciones?filtro=sin-coordinador&limite=100`)
+  const alternar = (num: number) => onCambio(elegidas.includes(num) ? elegidas.filter((x) => x !== num) : [...elegidas, num].sort((a, b) => a - b))
+
+  function agregarEscritas() {
+    const nums = [...texto.matchAll(/\d{1,4}/g)].map((m) => Number(m[0])).filter((x) => x > 0)
+    if (nums.length === 0) return setAviso('Escribe el número de la sección')
+    setAviso('')
+    onCambio([...new Set([...elegidas, ...nums])].sort((a, b) => a - b))
+    setTexto('')
+  }
+
+  const disponibles = (libres.datos?.filas ?? []).filter((f) => !elegidas.includes(f.numero))
+  return (
+    <fieldset className="opciones">
+      <legend>Secciones</legend>
+      <p className="nota">Puede tener una o varias. Una sección tiene un solo coordinador.</p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '6px 0' }}>
+        {elegidas.length === 0 && <span className="muted">Ninguna todavía</span>}
+        {elegidas.map((num) => (
+          <button key={num} type="button" className="btn sm" aria-pressed="true" onClick={() => alternar(num)} aria-label={`Quitar sección ${numSeccion(num)}`}>
+            <span className="num">{numSeccion(num)}</span> ✕
+          </button>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <input
+          inputMode="numeric"
+          aria-label="Agregar sección por número"
+          placeholder="Número de sección (o varios: 163, 164)"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              agregarEscritas()
+            }
+          }}
+          style={{ flex: 1 }}
+        />
+        <button type="button" className="btn sm" onClick={agregarEscritas}>
+          Agregar
+        </button>
+      </div>
+      {aviso && (
+        <p role="alert" className="tag warn" style={{ whiteSpace: 'normal', marginTop: 6 }}>
+          {aviso}
+        </p>
+      )}
+      {disponibles.length > 0 && (
+        <>
+          <p className="nota" style={{ marginTop: 10 }}>
+            Sin coordinador{libres.datos && libres.datos.total > disponibles.length + elegidas.length ? ` (primeras ${n(disponibles.length)} de ${n(libres.datos.total)})` : ''}:
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+            {disponibles.map((f) => (
+              <button key={f.id} type="button" className="btn sm" aria-pressed="false" onClick={() => alternar(f.numero)}>
+                <span className="num">{numSeccion(f.numero)}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </fieldset>
   )
 }

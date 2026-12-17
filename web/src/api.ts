@@ -92,6 +92,8 @@ export type Integrante = {
   capturados: number
   telefonos: number
   codigos: number
+  /** Números de sección (solo coordinadores de sección). */
+  secciones: number[]
 }
 
 export type SeccionFila = {
@@ -100,9 +102,10 @@ export type SeccionFila = {
   tipo: string | null
   sector: string | null
   colonias: number
-  colonias_cubiertas: number
-  operadores: number
-  personas: number
+  /** Coordinadores de sección asignados (uno por sección). */
+  coordinadores: { id: number; nombre: string }[]
+  /** Promovidos registrados con esa sección. */
+  ciudadanos: number
   casillas: number
   ln: number
 }
@@ -112,8 +115,6 @@ export type ColoniaFila = {
   nombre: string
   tipo_asentamiento: string | null
   cp: string | null
-  operadores: number
-  personas: number
   secciones: { id: number; numero: number }[]
 }
 
@@ -132,9 +133,8 @@ export type SeccionDetalle = {
   municipio_id: number
   municipio: string
   colonias: number
-  colonias_cubiertas: number
-  operadores: number
-  personas: number
+  ciudadanos: number
+  coordinadores: { id: number; nombre: string; telefono: string }[]
   casillas: number
   ln: number
   elecciones: EleccionResultados[]
@@ -145,122 +145,23 @@ export type ColoniaDeSeccion = {
   nombre: string
   tipo_asentamiento: string | null
   cp: string | null
-  operadores: number
-  personas: number
   otras_secciones: number[]
-  enlaces: { id: number; nombre: string }[]
-}
-
-export type EventoHistorial = { tipo: 'alta' | 'baja'; fecha: string; colonia: string; operador: string; usuario: string | null }
-
-export type PersonaBreve = { id: number; nombre: string; telefono: string | null }
-
-export type OperadorFila = PersonaBreve & { enlaces: PersonaBreve[]; colonias: number; personas: number; enlace_de: number }
-
-export type EnlaceFila = PersonaBreve & { operadores: number; colonias: number; personas: number }
-
-export type Asignacion = {
-  id: number
-  seccion_id: number
-  seccion: number
-  colonia_id: number
-  colonia: string
-  num_personas: number
-  observaciones: string | null
-}
-
-/** Fila de /municipios/:mid/asignaciones (vigentes o dadas de baja). */
-export type AsignacionFila = Asignacion & {
-  operador_id: number
-  operador: string
-  telefono: string | null
-  enlaces: PersonaBreve[]
-  created_at: string
-  deleted_at: string | null
-}
-
-/** Par sección + colonia sin asignación vigente (?estado=sin-operador). */
-export type ColoniaSinOperador = { seccion_id: number; seccion: number; colonia_id: number; colonia: string }
-
-export type PaginaAsignaciones<T> = Pagina<T> & { operadores: number; personas: number }
-
-export type PersonaSinAsignar = PersonaBreve & { created_at: string }
-
-export type PersonaDetalle = PersonaBreve & {
-  municipio_id: number
-  deleted_at: string | null
-  enlaces: PersonaBreve[]
-  asignaciones: Asignacion[]
-  enlace_de: { id: number; nombre: string }[]
 }
 
 export type PanelDatos = {
   secciones: number
+  /** Secciones con coordinador. */
   secciones_cubiertas: number
-  operadores: number
-  colonias: number
-  enlaces: number
-  personas: number
+  coordinadores: number
+  lideres: number
+  promotores: number
+  /** Promovidos registrados desde la app. */
+  ciudadanos: number
   ln: number
   proceso_id: number | null
   elecciones: { id: number; cargo: string; ln: number; votos: number; partidos: { siglas: string; votos: number }[] }[]
 }
 
-export type Partido = { id: number; siglas: string; nombre: string | null }
-
-/** Categorías de Prioridad, en orden. Ver worker/prioridad.ts. */
-export type CategoriaPrioridad = 'prioridad' | 'reforzar' | 'abrir' | 'cubierta' | 'apuesta' | 'bastion'
-
-export type PrioridadFila = {
-  id: number
-  numero: number
-  categoria: CategoriaPrioridad
-  votos: number
-  propio: number
-  rival: string | null
-  votos_rival: number
-  /** Puntos en la elección registrada: (propio − rival) / votos × 100. */
-  margen: number
-  ganador: string
-  votos_ganador: number
-  /** Votos del ganador + 1. */
-  para_ganar: number
-  operadores: number
-  /** Meta: personas comprometidas para la siguiente elección. */
-  personas: number
-  /** personas × efectividad. */
-  votos_estructura: number
-  /** votos_estructura / para_ganar, en %. */
-  cobertura: number
-  /** Personas para cubrir los votos para ganar. */
-  necesarias: number
-  faltan: number
-  ln: number
-}
-
-export type PrioridadDatos = Pagina<PrioridadFila> & {
-  partido_propio: string | null
-  proceso_id: number | null
-  eleccion: { id: number; cargo: string } | null
-  umbral_margen: number
-  /** % de las personas comprometidas que se espera que voten por el partido. */
-  efectividad: number
-  /** Totales de las secciones con resultados. */
-  municipio: {
-    votos: number
-    propio: number
-    para_ganar: number
-    personas: number
-    votos_estructura: number
-    cobertura: number
-    secciones_cubiertas: number
-    faltan: number
-    ln: number
-  } | null
-  matriz: Record<CategoriaPrioridad, { secciones: number; ln: number; personas: number; faltan: number }>
-  sin_resultados: number
-}
-
 export type EventoActividad =
-  | { tipo: 'alta' | 'baja'; fecha: string; seccion: number; colonia: string; operador: string; usuario: string | null; sin_operador?: boolean }
+  | { tipo: 'alta' | 'baja'; fecha: string; persona: string; nivel: NivelIntegrante; usuario: string | null }
   | { tipo: 'importacion'; fecha: string; usuario: string | null; archivo: string; destino: string; filas_ok: number; filas_error: number }

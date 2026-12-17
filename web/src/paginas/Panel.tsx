@@ -2,24 +2,22 @@ import { useState, type ReactNode } from 'react'
 import Shell from '../componentes/Shell'
 import { Barra, BarrasPartidos, Encabezado } from '../componentes/ui'
 import { useContexto } from '../componentes/Contexto'
-import { AsignacionForm } from '../componentes/FormulariosEstructura'
 import { useApi, type EventoActividad, type Pagina, type PanelDatos, type SeccionFila } from '../api'
-import { UMBRAL_BAJA_COBERTURA } from '../datos'
+import { NIVEL_NOMBRE, UMBRAL_BAJA_COBERTURA } from '../datos'
 import { cuando, n, nombreCargo, nombrePropio, numSeccion, pct } from '../formato'
-import { IcoMas } from '../iconos'
+import { IcoPersonas } from '../iconos'
 import { Link } from '../router'
 
 // Panel del municipio (diseno/pantallas/Main.dc.html).
 
-type Filtro = 'todas' | 'sin' | 'baja'
+type Filtro = 'todas' | 'sin'
 
 const FILTROS: { id: Filtro; texto: string; param: string }[] = [
   { id: 'todas', texto: 'Todas', param: '' },
-  { id: 'sin', texto: 'Sin operador', param: 'sin-operador' },
-  { id: 'baja', texto: 'Baja cobertura', param: 'baja-cobertura' },
+  { id: 'sin', texto: 'Sin coordinador', param: 'sin-coordinador' },
 ]
 
-/** Filas de la tabla "Cobertura por sección"; el resto se ve en Secciones y colonias. */
+/** Filas de la tabla "Coordinadores por sección"; el resto se ve en Secciones y colonias. */
 const FILAS_PANEL = 10
 
 /** Partidos que se muestran con nombre en el resumen; los demás se suman en "Otros". */
@@ -28,9 +26,8 @@ const PARTIDOS_RESUMEN = 3
 const porcentaje = (parte: number, total: number) => (total > 0 ? (parte / total) * 100 : 0)
 
 export default function Panel() {
-  const { municipio, municipioId, procesoId, procesos, puedeCapturar } = useContexto()
+  const { municipio, municipioId, procesoId, procesos, usuario } = useContexto()
   const [filtro, setFiltro] = useState<Filtro>('todas')
-  const [alta, setAlta] = useState(false)
 
   const base = municipioId ? `/municipios/${municipioId}` : null
   const resumen = useApi<PanelDatos>(base && `${base}/panel${procesoId ? `?proceso=${procesoId}` : ''}`)
@@ -40,11 +37,10 @@ export default function Panel() {
   if (procesoId) params.set('proceso', String(procesoId))
   const f = FILTROS.find((x) => x.id === filtro)!
   if (f.param) params.set('filtro', f.param)
-  if (filtro === 'baja') params.set('umbral', String(UMBRAL_BAJA_COBERTURA))
   const tabla = useApi<Pagina<SeccionFila>>(base && `${base}/secciones?${params}`)
 
   const k = resumen.datos
-  const filas = (tabla.datos?.filas ?? []).map((s) => ({ ...s, cobertura: porcentaje(s.personas, s.ln) }))
+  const filas = (tabla.datos?.filas ?? []).map((s) => ({ ...s, cobertura: porcentaje(s.ciudadanos, s.ln) }))
 
   // Elección principal del proceso: Ayuntamiento o, si no tiene votos, la primera que sí tenga.
   const eleccion = k?.elecciones.find((e) => e.cargo === 'AYUNTAMIENTO' && e.votos > 0) ?? k?.elecciones.find((e) => e.votos > 0)
@@ -58,12 +54,12 @@ export default function Panel() {
             <button className="btn desde-tablet" type="button">
               Exportar a Excel
             </button>
-            {puedeCapturar && municipioId && (
+            {usuario.rol === 'ADMIN' && (
               <div className="barra-movil">
-                <button className="btn pri" type="button" onClick={() => setAlta(true)}>
-                  <IcoMas />
-                  Nueva asignación
-                </button>
+                <Link to="/equipo" className="btn pri">
+                  <IcoPersonas />
+                  Ver equipo
+                </Link>
               </div>
             )}
           </div>
@@ -80,7 +76,7 @@ export default function Panel() {
 
         <div className="kpis">
           <div className="card kpi">
-            <div className="kpi-lbl">Secciones cubiertas</div>
+            <div className="kpi-lbl">Secciones con coordinador</div>
             <div className="num kpi-num">
               {k ? n(k.secciones_cubiertas) : '—'} <small>/ {k ? n(k.secciones) : '—'}</small>
             </div>
@@ -89,26 +85,26 @@ export default function Panel() {
             </div>
           </div>
           <div className="card kpi">
-            <div className="kpi-lbl">Operadores activos</div>
-            <div className="num kpi-num">{k ? n(k.operadores) : '—'}</div>
-            <div className="kpi-ctx">en {k ? n(k.colonias) : '—'} colonias</div>
+            <div className="kpi-lbl">Coordinadores de sección</div>
+            <div className="num kpi-num">{k ? n(k.coordinadores) : '—'}</div>
+            <div className="kpi-ctx">en {k ? n(k.secciones_cubiertas) : '—'} secciones</div>
           </div>
           <div className="card kpi">
-            <div className="kpi-lbl">Enlaces</div>
-            <div className="num kpi-num">{k ? n(k.enlaces) : '—'}</div>
-            <div className="kpi-ctx">{k && k.enlaces > 0 ? `${(k.operadores / k.enlaces).toFixed(1)} operadores por enlace` : 'Sin enlaces'}</div>
+            <div className="kpi-lbl">Líderes y promotores</div>
+            <div className="num kpi-num">{k ? n(k.lideres + k.promotores) : '—'}</div>
+            <div className="kpi-ctx">{k ? `${n(k.lideres)} líderes · ${n(k.promotores)} promotores` : ' '}</div>
           </div>
           <div className="card kpi">
-            <div className="kpi-lbl">Personas movilizadas</div>
-            <div className="num kpi-num">{k ? n(k.personas) : '—'}</div>
-            <div className="kpi-ctx">{k && k.ln > 0 ? `${pct(porcentaje(k.personas, k.ln))} de la lista nominal` : 'Sin lista nominal'}</div>
+            <div className="kpi-lbl">Promovidos registrados</div>
+            <div className="num kpi-num">{k ? n(k.ciudadanos) : '—'}</div>
+            <div className="kpi-ctx">{k && k.ln > 0 ? `${pct(porcentaje(k.ciudadanos, k.ln))} de la lista nominal` : 'Sin lista nominal'}</div>
           </div>
         </div>
 
         <div className="dos-col" style={{ gap: 24 }}>
           <section className="card ancha" style={{ overflow: 'hidden' }}>
             <div className="card-head">
-              <h2>Cobertura por sección</h2>
+              <h2>Coordinadores por sección</h2>
               <div className="seg" role="group" aria-label="Filtrar secciones">
                 {FILTROS.map((f) => (
                   <button key={f.id} className="btn sm" type="button" aria-pressed={filtro === f.id} onClick={() => setFiltro(f.id)}>
@@ -132,9 +128,8 @@ export default function Panel() {
                   <thead>
                     <tr>
                       <th>Sección</th>
-                      <th className="r col-sec">Colonias</th>
-                      <th className="r">Operadores</th>
-                      <th className="r">Personas</th>
+                      <th>Coordinador</th>
+                      <th className="r">Promovidos</th>
                       <th className="r" style={{ whiteSpace: 'normal' }}>
                         Lista nominal
                       </th>
@@ -150,21 +145,18 @@ export default function Panel() {
                             {numSeccion(s.numero)}
                           </Link>
                         </td>
-                        <td className="r num col-sec" data-label="Colonias">{n(s.colonias)}</td>
-                        <td className="r num" data-label="Operadores">{n(s.operadores)}</td>
-                        <td className="r num" data-label="Personas">{n(s.personas)}</td>
+                        <td data-label="Coordinador" className="ancho">
+                          {s.coordinadores.length ? s.coordinadores.map((c) => nombrePropio(c.nombre)).join(', ') : <span className="tag warn">Sin coordinador</span>}
+                        </td>
+                        <td className="r num" data-label="Promovidos">{n(s.ciudadanos)}</td>
                         <td className="r num" data-label="Lista nominal">{n(s.ln)}</td>
                         <td data-label="Cobertura" className="ancho">
-                          {s.operadores === 0 ? (
-                            <span className="tag warn">Sin operador</span>
-                          ) : (
-                            <div className="cobertura">
-                              <Barra valor={s.cobertura * 10} alerta={s.cobertura < UMBRAL_BAJA_COBERTURA} />
-                              <span className="num" style={{ fontSize: 13 }}>
-                                {pct(s.cobertura)}
-                              </span>
-                            </div>
-                          )}
+                          <div className="cobertura">
+                            <Barra valor={s.cobertura * 10} alerta={s.cobertura < UMBRAL_BAJA_COBERTURA} />
+                            <span className="num" style={{ fontSize: 13 }}>
+                              {pct(s.cobertura)}
+                            </span>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -223,7 +215,7 @@ export default function Panel() {
                 </div>
               ) : actividad.datos.length === 0 ? (
                 <div className="muted" style={{ fontSize: 13 }}>
-                  Todavía no hay altas, bajas ni importaciones.
+                  Todavía no hay altas ni bajas del equipo ni importaciones.
                 </div>
               ) : (
                 <ul className="bitacora actividad">
@@ -249,23 +241,6 @@ export default function Panel() {
         </div>
       </main>
 
-      {alta && municipioId && (
-        <AsignacionForm
-          municipioId={municipioId}
-          onCerrar={() => setAlta(false)}
-          onOtra={() => {
-            resumen.recargar()
-            actividad.recargar()
-            tabla.recargar()
-          }}
-          onGuardada={() => {
-            setAlta(false)
-            resumen.recargar()
-            actividad.recargar()
-            tabla.recargar()
-          }}
-        />
-      )}
     </Shell>
   )
 }
@@ -300,14 +275,13 @@ function describir(a: EventoActividad): { texto: ReactNode; alerta: boolean } {
       alerta: a.filas_error > 0,
     }
   }
-  const sec = <span className="num">{numSeccion(a.seccion)}</span>
-  if (a.tipo === 'baja' && a.sin_operador) return { texto: <>Sección {sec} quedó sin operador</>, alerta: true }
+  const quien = <span style={{ fontWeight: 500 }}>{nombrePropio(a.persona)}</span>
   return {
     texto: (
       <>
-        {a.tipo === 'alta' ? 'Nueva asignación' : 'Baja de asignación'} en sección {sec}, {nombrePropio(a.colonia)}
+        {a.tipo === 'alta' ? 'Alta' : 'Baja'} de {NIVEL_NOMBRE[a.nivel].toLowerCase()}: {quien}
       </>
     ),
-    alerta: false,
+    alerta: a.tipo === 'baja',
   }
 }
