@@ -9,6 +9,12 @@ const geografia = new Hono<Env>()
 const TIPOS_SECCION = ['URBANA', 'RURAL', 'MIXTA']
 const POR_PAGINA_MAX = 100
 
+/** Asignaciones vigentes: ni la asignación ni el operador están dados de baja. */
+const ASIG = `asig AS (
+  SELECT a.seccion_id, a.colonia_id, a.operador_id, a.num_personas
+  FROM operador_asignacion a JOIN persona o ON o.id = a.operador_id
+  WHERE a.deleted_at IS NULL AND o.deleted_at IS NULL)`
+
 /** Orden natural de casillas: B, C1, C2…, E1, E1C1…, S. */
 const ORDEN_CASILLA = `CASE substr(k.tipo, 1, 1) WHEN 'B' THEN 0 WHEN 'C' THEN 1 WHEN 'E' THEN 2 ELSE 3 END, length(k.tipo), k.tipo`
 
@@ -61,8 +67,8 @@ geografia.get('/procesos', async (c) => {
 // ---------------------------------------------------------------------------
 
 /**
- * Lista de secciones del municipio con su coordinador, los ciudadanos registrados y la lista nominal.
- * ?q= número (prefijo) · ?filtro=sin-coordinador · ?proceso= · ?pagina= · ?limite=
+ * Lista de secciones del municipio con su cobertura.
+ * ?q= número (prefijo) · ?filtro=sin-operador|huecos|baja-cobertura (con ?umbral=) · ?proceso= · ?pagina= · ?limite=
  */
 geografia.get('/municipios/:mid/secciones', async (c) => {
   const mid = idParam(c.req.param('mid'), 'municipio')
@@ -71,39 +77,42 @@ geografia.get('/municipios/:mid/secciones', async (c) => {
   const { limite, offset } = paginacion(c)
   const q = (c.req.query('q') ?? '').replace(/\D/g, '')
   const filtro = c.req.query('filtro')
-  if (filtro && filtro !== 'sin-coordinador') throw new ErrorApi(400, 'filtro inválido; usa sin-coordinador')
-  const condFiltro = filtro === 'sin-coordinador' ? 'AND coalesce(co.coordinadores, 0) = 0' : ''
+  // Baja cobertura: con operador, pero las personas movilizadas son menos del ?umbral= % (por omisión 3) de la lista nominal.
+  const umbral = Number(c.req.query('umbral') ?? 3)
+  if (filtro === 'baja-cobertura' && !(umbral > 0 && umbral <= 100)) throw new ErrorApi(400, 'umbral inválido; usa un porcentaje mayor que 0 y hasta 100')
+  const condFiltro =
+    filtro === 'sin-operador' ? 'AND coalesce(e.operadores, 0) = 0'
+    : filtro === 'huecos' ? 'AND coalesce(e.colonias_cubiertas, 0) < coalesce(sc.colonias, 0)'
+    : filtro === 'baja-cobertura' ? 'AND coalesce(e.operadores, 0) > 0 AND coalesce(k.ln, 0) > 0 AND e.personas * 100.0 / k.ln < ?6'
+    : ''
 
   const { results } = await c.env.DB.prepare(
-    `WITH co AS (SELECT x.seccion_id, count(*) AS coordinadores, json_group_array(json_object('id', i.id, 'nombre', i.nombre)) AS lista
-                 FROM integrante_seccion x JOIN integrante i ON i.id = x.integrante_id AND i.deleted_at IS NULL
-                 GROUP BY x.seccion_id),
+    `WITH ${ASIG},
+     e AS (SELECT seccion_id, count(DISTINCT operador_id) AS operadores, count(DISTINCT colonia_id) AS colonias_cubiertas,
+                  sum(num_personas) AS personas
+           FROM asig GROUP BY seccion_id),
      k AS (SELECT seccion_id, count(*) AS casillas, sum(lista_nominal) AS ln FROM casilla WHERE proceso_id = ?2 GROUP BY seccion_id),
-     ci AS (SELECT seccion_id, count(*) AS ciudadanos FROM ciudadano WHERE deleted_at IS NULL AND seccion_id IS NOT NULL GROUP BY seccion_id),
      sc AS (SELECT seccion_id, count(*) AS colonias FROM seccion_colonia GROUP BY seccion_id)
      SELECT s.id, s.numero, s.tipo, s.sector,
             coalesce(sc.colonias, 0) AS colonias,
-            coalesce(co.lista, '[]') AS coordinadores,
-            coalesce(ci.ciudadanos, 0) AS ciudadanos,
+            coalesce(e.colonias_cubiertas, 0) AS colonias_cubiertas,
+            coalesce(e.operadores, 0) AS operadores,
+            coalesce(e.personas, 0) AS personas,
             coalesce(k.casillas, 0) AS casillas,
             coalesce(k.ln, 0) AS ln,
             count(*) OVER () AS total
      FROM seccion s
-     LEFT JOIN co ON co.seccion_id = s.id
+     LEFT JOIN e ON e.seccion_id = s.id
      LEFT JOIN k ON k.seccion_id = s.id
-     LEFT JOIN ci ON ci.seccion_id = s.id
      LEFT JOIN sc ON sc.seccion_id = s.id
      WHERE s.municipio_id = ?1 AND (?3 = '' OR CAST(s.numero AS TEXT) LIKE ?3 || '%') ${condFiltro}
      ORDER BY s.numero
      LIMIT ?4 OFFSET ?5`,
   )
-    .bind(mid, proceso, q, limite, offset)
-    .all<{ coordinadores: string; total: number }>()
+    .bind(mid, proceso, q, limite, offset, ...(filtro === 'baja-cobertura' ? [umbral] : []))
+    .all<Record<string, unknown> & { total: number }>()
 
-  return c.json({
-    total: results[0]?.total ?? 0,
-    filas: results.map(({ total: _, ...r }) => ({ ...r, coordinadores: JSON.parse(r.coordinadores) })),
-  })
+  return c.json({ total: results[0]?.total ?? 0, filas: results.map(({ total: _, ...r }) => r) })
 })
 
 /** Detalle de una sección (por número dentro del municipio) con casillas y resultados del proceso. */
@@ -116,17 +125,17 @@ geografia.get('/municipios/:mid/secciones/:numero', async (c) => {
 
   const s = await db
     .prepare(
-      `SELECT s.id, s.numero, s.tipo, s.sector, m.id AS municipio_id, m.nombre AS municipio,
+      `WITH ${ASIG}
+       SELECT s.id, s.numero, s.tipo, s.sector, m.id AS municipio_id, m.nombre AS municipio,
               (SELECT count(*) FROM seccion_colonia WHERE seccion_id = s.id) AS colonias,
-              (SELECT count(*) FROM ciudadano WHERE seccion_id = s.id AND deleted_at IS NULL) AS ciudadanos,
-              (SELECT coalesce(json_group_array(json_object('id', i.id, 'nombre', i.nombre, 'telefono', i.telefono)), '[]')
-                 FROM integrante_seccion x JOIN integrante i ON i.id = x.integrante_id AND i.deleted_at IS NULL
-                 WHERE x.seccion_id = s.id) AS coordinadores
+              (SELECT count(DISTINCT colonia_id) FROM asig WHERE seccion_id = s.id) AS colonias_cubiertas,
+              (SELECT count(DISTINCT operador_id) FROM asig WHERE seccion_id = s.id) AS operadores,
+              (SELECT coalesce(sum(num_personas), 0) FROM asig WHERE seccion_id = s.id) AS personas
        FROM seccion s JOIN municipio m ON m.id = s.municipio_id
        WHERE s.municipio_id = ? AND s.numero = ?`,
     )
     .bind(mid, numero)
-    .first<{ id: number; coordinadores: string }>()
+    .first<{ id: number }>()
   if (!s) throw new ErrorApi(404, `La sección ${numero} no existe en este municipio`)
 
   const [casillas, elecciones, resultados] = await db.batch([
@@ -156,7 +165,6 @@ geografia.get('/municipios/:mid/secciones/:numero', async (c) => {
 
   return c.json({
     ...s,
-    coordinadores: JSON.parse(s.coordinadores),
     proceso_id: proceso,
     casillas: ks.length,
     ln: ks.reduce((t, k) => t + (k.ln ?? 0), 0),
@@ -165,22 +173,67 @@ geografia.get('/municipios/:mid/secciones/:numero', async (c) => {
   })
 })
 
-/** Colonias de la sección, con las otras secciones a las que también pertenecen. */
+/** Colonias de la sección con su estructura: operadores, personas y enlaces. */
 geografia.get('/secciones/:id/colonias', async (c) => {
   const s = await seccionPorId(c, idParam(c.req.param('id')))
   await accesoMunicipio(c, s.municipio_id)
+  const db = c.env.DB
+  const [colonias, enlaces] = await db.batch([
+    db.prepare(
+      `WITH ${ASIG}
+       SELECT col.id, col.nombre, col.tipo_asentamiento, col.cp,
+              count(a.operador_id) AS operadores,
+              coalesce(sum(a.num_personas), 0) AS personas,
+              (SELECT json_group_array(numero) FROM (
+                 SELECT s2.numero FROM seccion_colonia x JOIN seccion s2 ON s2.id = x.seccion_id
+                 WHERE x.colonia_id = col.id AND x.seccion_id <> ?1 ORDER BY s2.numero)) AS otras_secciones
+       FROM seccion_colonia sc
+       JOIN colonia col ON col.id = sc.colonia_id
+       LEFT JOIN asig a ON a.seccion_id = sc.seccion_id AND a.colonia_id = sc.colonia_id
+       WHERE sc.seccion_id = ?1
+       GROUP BY col.id
+       ORDER BY operadores = 0, col.nombre`,
+    ).bind(s.id),
+    db.prepare(
+      `WITH ${ASIG}
+       SELECT DISTINCT a.colonia_id, p.id, p.nombre
+       FROM asig a
+       JOIN operador_enlace oe ON oe.operador_id = a.operador_id
+       JOIN persona p ON p.id = oe.enlace_id AND p.deleted_at IS NULL
+       WHERE a.seccion_id = ? ORDER BY p.nombre`,
+    ).bind(s.id),
+  ])
+  const es = enlaces.results as { colonia_id: number; id: number; nombre: string }[]
+  return c.json(
+    (colonias.results as { id: number; otras_secciones: string }[]).map((col) => ({
+      ...col,
+      otras_secciones: JSON.parse(col.otras_secciones) as number[],
+      enlaces: es.filter((e) => e.colonia_id === col.id).map(({ id, nombre }) => ({ id, nombre })),
+    })),
+  )
+})
+
+/** Historial de la sección: altas y bajas de asignaciones (no hay bitácora general todavía). */
+geografia.get('/secciones/:id/historial', async (c) => {
+  const s = await seccionPorId(c, idParam(c.req.param('id')))
+  await accesoMunicipio(c, s.municipio_id)
   const { results } = await c.env.DB.prepare(
-    `SELECT col.id, col.nombre, col.tipo_asentamiento, col.cp,
-            (SELECT json_group_array(numero) FROM (
-               SELECT s2.numero FROM seccion_colonia x JOIN seccion s2 ON s2.id = x.seccion_id
-               WHERE x.colonia_id = col.id AND x.seccion_id <> ?1 ORDER BY s2.numero)) AS otras_secciones
-     FROM seccion_colonia sc JOIN colonia col ON col.id = sc.colonia_id
-     WHERE sc.seccion_id = ?1
-     ORDER BY col.nombre`,
+    `SELECT * FROM (
+       SELECT 'alta' AS tipo, a.created_at AS fecha, col.nombre AS colonia, o.nombre AS operador, u.nombre AS usuario
+       FROM operador_asignacion a
+       JOIN colonia col ON col.id = a.colonia_id JOIN persona o ON o.id = a.operador_id
+       LEFT JOIN usuario u ON u.id = a.created_by
+       WHERE a.seccion_id = ?1
+       UNION ALL
+       SELECT 'baja', a.deleted_at, col.nombre, o.nombre, NULL
+       FROM operador_asignacion a
+       JOIN colonia col ON col.id = a.colonia_id JOIN persona o ON o.id = a.operador_id
+       WHERE a.seccion_id = ?1 AND a.deleted_at IS NOT NULL)
+     ORDER BY fecha DESC LIMIT 30`,
   )
     .bind(s.id)
-    .all<{ otras_secciones: string }>()
-  return c.json(results.map((col) => ({ ...col, otras_secciones: JSON.parse(col.otras_secciones) as number[] })))
+    .all()
+  return c.json(results)
 })
 
 geografia.post('/municipios/:mid/secciones', async (c) => {
@@ -227,11 +280,24 @@ geografia.put('/secciones/:id/colonias/:cid', async (c) => {
   return c.json({ ok: true })
 })
 
-/** Quita la colonia de la sección. */
+/** Quita la colonia de la sección. No se permite si tiene asignaciones (la FK las protege, incluso las dadas de baja). */
 geografia.delete('/secciones/:id/colonias/:cid', async (c) => {
   const s = await seccionPorId(c, idParam(c.req.param('id')))
   const cid = idParam(c.req.param('cid'), 'colonia')
   await accesoMunicipio(c, s.municipio_id, true)
+  const a = await c.env.DB.prepare(
+    `SELECT count(*) AS total, sum(deleted_at IS NULL) AS activas FROM operador_asignacion WHERE seccion_id = ? AND colonia_id = ?`,
+  )
+    .bind(s.id, cid)
+    .first<{ total: number; activas: number | null }>()
+  if (a && a.total > 0) {
+    throw new ErrorApi(
+      409,
+      a.activas
+        ? `No se puede quitar: la colonia tiene ${a.activas} asignación(es) activa(s) en esta sección`
+        : 'No se puede quitar: la colonia conserva asignaciones dadas de baja en esta sección',
+    )
+  }
   await c.env.DB.prepare('DELETE FROM seccion_colonia WHERE seccion_id = ? AND colonia_id = ?').bind(s.id, cid).run()
   return c.json({ ok: true })
 })
@@ -241,8 +307,8 @@ geografia.delete('/secciones/:id/colonias/:cid', async (c) => {
 // ---------------------------------------------------------------------------
 
 /**
- * Colonias del municipio con las secciones a las que pertenecen.
- * ?q= nombre, CP o número de sección · ?pagina= · ?limite=
+ * Colonias del municipio con las secciones a las que pertenecen y su cobertura.
+ * ?q= nombre, CP o número de sección · ?filtro=sin-operador · ?pagina= · ?limite=
  */
 geografia.get('/municipios/:mid/colonias', async (c) => {
   const mid = idParam(c.req.param('mid'), 'municipio')
@@ -250,18 +316,25 @@ geografia.get('/municipios/:mid/colonias', async (c) => {
   const { limite, offset } = paginacion(c)
   const q = (c.req.query('q') ?? '').trim()
   const num = /^\d{1,4}$/.test(q) ? Number(q) : null
+  const condFiltro = c.req.query('filtro') === 'sin-operador' ? 'AND coalesce(e.operadores, 0) = 0' : ''
 
   const { results } = await c.env.DB.prepare(
-    `SELECT col.id, col.nombre, col.tipo_asentamiento, col.cp,
+    `WITH ${ASIG},
+     e AS (SELECT colonia_id, count(DISTINCT operador_id) AS operadores, sum(num_personas) AS personas FROM asig GROUP BY colonia_id)
+     SELECT col.id, col.nombre, col.tipo_asentamiento, col.cp,
+            coalesce(e.operadores, 0) AS operadores,
+            coalesce(e.personas, 0) AS personas,
             (SELECT json_group_array(json_object('id', id, 'numero', numero)) FROM (
                SELECT s.id, s.numero FROM seccion_colonia x JOIN seccion s ON s.id = x.seccion_id
                WHERE x.colonia_id = col.id ORDER BY s.numero)) AS secciones,
             count(*) OVER () AS total
      FROM colonia col
+     LEFT JOIN e ON e.colonia_id = col.id
      WHERE col.municipio_id = ?1
        AND (?2 = '' OR col.nombre LIKE '%' || ?2 || '%' OR col.cp = ?2
             OR EXISTS (SELECT 1 FROM seccion_colonia x JOIN seccion s ON s.id = x.seccion_id
                        WHERE x.colonia_id = col.id AND s.numero = ?3))
+       ${condFiltro}
      ORDER BY col.nombre, col.cp
      LIMIT ?4 OFFSET ?5`,
   )

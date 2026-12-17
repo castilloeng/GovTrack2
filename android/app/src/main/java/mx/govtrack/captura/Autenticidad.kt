@@ -14,12 +14,8 @@ object Autenticidad {
     /** Saturación media por debajo de la cual el frente se considera casi en blanco y negro (fotocopia). */
     const val SATURACION_MINIMA = 0.07
 
-    /**
-     * Prominencia del pico de periodicidad a partir de la cual se sospecha trama de pantalla o impresión. Una INE real
-     * ya da 0.19 a 0.22 (el guilloché y el microtexto son periódicos), así que el umbral queda muy por encima: solo
-     * una trama fuerte, como el moiré de una pantalla, lo rebasa.
-     */
-    const val PERIODICIDAD_MAXIMA = 0.40
+    /** Prominencia del pico de periodicidad a partir de la cual se sospecha trama de pantalla o impresión. */
+    const val PERIODICIDAD_MAXIMA = 0.20
 
     /** Fracción de pixeles quemados (casi blancos) a partir de la cual hay un reflejo fuerte. */
     const val REFLEJO_MAXIMO = 0.10

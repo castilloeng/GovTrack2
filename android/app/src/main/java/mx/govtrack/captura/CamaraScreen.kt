@@ -25,8 +25,6 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,11 +35,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Switch
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,8 +64,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -297,7 +292,7 @@ fun CamaraScreen(
             if (reconoce != null) {
                 Text(
                     when {
-                        !auto -> "Foto automática apagada: toca el botón blanco"
+                        !auto -> "Foto automática apagada: toca el botón verde"
                         deteccion == 1 -> "Credencial detectada. No te muevas…"
                         else -> "Buscando la credencial…"
                     },
@@ -310,30 +305,37 @@ fun CamaraScreen(
             }
         }
 
-        // Abajo: un renglón con los interruptores (linterna y foto automática) y, debajo, el obturador solo y centrado.
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().systemBarsPadding().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().systemBarsPadding().padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier.fillMaxWidth().background(Color(0x66000000), RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Interruptor("Linterna", linterna) {
-                    linterna = it
-                    camara?.cameraControl?.enableTorch(it)
-                }
-                if (reconoce != null) Interruptor("Foto automática", auto) { auto = it; deteccion = 0 }
+            // Tres columnas iguales para que el obturador quede en el centro.
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                OutlinedButton(
+                    onClick = {
+                        linterna = !linterna
+                        camara?.cameraControl?.enableTorch(linterna)
+                    },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White, containerColor = Color(0x66000000)),
+                ) { Text(if (linterna) "Linterna: sí" else "Linterna: no") }
             }
 
-            // Obturador: aro blanco con disco al centro (el de cualquier cámara); se atenúa mientras no puede disparar.
-            val puedeDisparar = !ocupado && camara != null
-            Box(
-                Modifier.padding(top = 16.dp).size(84.dp).alpha(if (puedeDisparar) 1f else 0.4f).border(5.dp, Color.White, CircleShape).padding(8.dp)
-                    .clip(CircleShape).background(Color.White)
-                    .clickable(enabled = puedeDisparar, onClickLabel = "Tomar foto") { if (disparada.compareAndSet(false, true)) tomarFoto() },
-            )
+            Button(
+                onClick = { if (disparada.compareAndSet(false, true)) tomarFoto() },
+                enabled = !ocupado && camara != null,
+                shape = CircleShape,
+                modifier = Modifier.size(72.dp),
+            ) { Text("📷", fontSize = 24.sp) }
+
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                if (reconoce != null) {
+                    OutlinedButton(
+                        onClick = { auto = !auto; deteccion = 0 },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White, containerColor = Color(0x66000000)),
+                    ) { Text(if (auto) "Auto: sí" else "Auto: no") }
+                }
+            }
         }
 
         if (ocupado) {
@@ -344,14 +346,5 @@ fun CamaraScreen(
                 }
             }
         }
-    }
-}
-
-/** Interruptor con su nombre al lado, para la barra de la cámara (texto blanco sobre fondo oscuro). */
-@Composable
-private fun Interruptor(nombre: String, activo: Boolean, alCambiar: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(nombre, color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(end = 8.dp))
-        Switch(checked = activo, onCheckedChange = alCambiar)
     }
 }

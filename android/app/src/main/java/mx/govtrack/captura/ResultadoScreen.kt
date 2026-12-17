@@ -43,7 +43,6 @@ fun ResultadoScreen(
     textoFrente: String,
     textoReverso: String,
     analisis: List<String> = emptyList(),
-    conciliacion: List<String> = emptyList(),
     onVolver: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -87,11 +86,6 @@ fun ResultadoScreen(
             Fila("Vencimiento (AAMMDD)", r.vencimiento, if (r.vencimiento == null) null else r.vencimientoOk)
             Fila("Apellidos", r.apellidos.joinToString(" ").ifBlank { null })
             Fila("Nombre(s)", r.nombres)
-        }
-
-        Seccion("Frente + reverso") {
-            if (conciliacion.isEmpty()) Text("Los datos de los dos lados coinciden o no hubo nada que completar.", fontSize = 13.sp, color = Gris)
-            conciliacion.forEach { Text("· $it", fontSize = 13.sp) }
         }
 
         if (analisis.isNotEmpty()) Seccion("Análisis de la foto (copias)") {

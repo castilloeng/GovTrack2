@@ -3,9 +3,11 @@ import Shell from '../componentes/Shell'
 import { Encabezado } from '../componentes/ui'
 import { aplicarTema, cargarTema, guardarTema, temaGuardado, TEMAS, type Tema } from '../tema'
 import { IcoPalomita } from '../iconos'
+import { api, useApi, type Partido } from '../api'
 
 // Configuración → tema global del sitio (DISENO.md §6). Solo ADMIN.
 // La vista previa se aplica al pasar o seleccionar; "Guardar" lo fija en la tabla `configuracion` (D1).
+// Cada tarjeta (tema y partido propio) tiene su propio "Guardar".
 
 const NOMBRE: Record<Tema, string> = { verde: 'Verde', azul: 'Azul', naranja: 'Naranja', guinda: 'Guinda' }
 
@@ -71,8 +73,8 @@ export default function Configuracion() {
                   </div>
                   <div className="tema-prev-main">
                     <span className="tema-prev-btn">Botón</span>
-                    <span className="tag">Listo</span>
-                    <span className="tag warn">Pendiente</span>
+                    <span className="tag">Cubierta</span>
+                    <span className="tag warn">Sin operador</span>
                   </div>
                 </div>
                 <div className="tema-nombre">
@@ -118,7 +120,139 @@ export default function Configuracion() {
             )}
           </div>
         </section>
+
+        <AjustesPrioridad />
       </main>
     </Shell>
+  )
+}
+
+/** Efectividad por omisión (igual que EFECTIVIDAD en worker/prioridad.ts). */
+const EFECTIVIDAD = 50
+
+/**
+ * Ajustes de Prioridad (claves `partido_propio` y `efectividad` de `configuracion`): el partido con el que se
+ * calcula el resultado y el % de las personas comprometidas que se espera que voten por el partido.
+ */
+function AjustesPrioridad() {
+  const config = useApi<Record<string, string>>('/configuracion')
+  const partidos = useApi<Partido[]>('/partidos')
+  const guardado = config.datos ? { partido: config.datos.partido_propio ?? '', efectividad: config.datos.efectividad ?? String(EFECTIVIDAD) } : null
+  const [partido, setPartido] = useState<string | null>(null)
+  const [efectividad, setEfectividad] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null)
+  const [guardando, setGuardando] = useState(false)
+  const valorPartido = partido ?? guardado?.partido ?? ''
+  const valorEfectividad = efectividad ?? guardado?.efectividad ?? String(EFECTIVIDAD)
+  const efectividadNum = Number(valorEfectividad)
+  const efectividadOk = Number.isInteger(efectividadNum) && efectividadNum >= 1 && efectividadNum <= 100
+  const cambio = !!guardado && (valorPartido !== guardado.partido || valorEfectividad !== guardado.efectividad)
+
+  return (
+    <section className="card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 16, marginTop: 24 }}>
+      <div>
+        <h2>Prioridad</h2>
+        <p className="muted" style={{ fontSize: 13, marginTop: 4 }}>
+          Con qué partido se calcula el resultado de cada sección y cuántos votos se esperan de la meta de la estructura. No cambia el color del sitio.
+        </p>
+      </div>
+      {config.error || partidos.error ? (
+        <div className="muted" role="alert" style={{ fontSize: 13 }}>
+          {(config.error ?? partidos.error)!.message}{' '}
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => {
+              config.recargar()
+              partidos.recargar()
+            }}
+          >
+            Reintentar
+          </button>
+        </div>
+      ) : !guardado || !partidos.datos ? (
+        <div className="muted" style={{ fontSize: 13 }}>
+          Cargando…
+        </div>
+      ) : (
+        <>
+          <div className="form-grid" style={{ padding: 0 }}>
+            <label className="campo">
+              Partido propio
+              <select
+                value={valorPartido}
+                onChange={(e) => {
+                  setPartido(e.target.value)
+                  setAviso(null)
+                }}
+              >
+                <option value="">Sin elegir</option>
+                {partidos.datos.map((p) => (
+                  <option key={p.id} value={p.siglas}>
+                    {p.siglas}
+                    {p.nombre ? ` · ${p.nombre}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="campo">
+              Efectividad de la meta (%)
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={100}
+                step={1}
+                value={valorEfectividad}
+                aria-invalid={!efectividadOk}
+                onChange={(e) => {
+                  setEfectividad(e.target.value)
+                  setAviso(null)
+                }}
+              />
+              <span className="nota" style={{ fontWeight: 400 }}>
+                De cada 100 personas comprometidas, cuántas se espera que voten por el partido (algunas no votan o votan por otro). Por omisión, {EFECTIVIDAD}.
+              </span>
+            </label>
+          </div>
+          <div className="acciones" style={{ alignItems: 'center' }}>
+            <button
+              className="btn pri"
+              type="button"
+              disabled={!cambio || !efectividadOk || guardando}
+              onClick={async () => {
+                setGuardando(true)
+                try {
+                  await api('/configuracion', {
+                    metodo: 'PATCH',
+                    datos: { partido_propio: valorPartido || null, efectividad: efectividadNum },
+                  })
+                  config.recargar()
+                  setPartido(null)
+                  setEfectividad(null)
+                  setAviso({ ok: true, texto: 'Ajustes guardados' })
+                } catch (e) {
+                  setAviso({ ok: false, texto: `No se pudo guardar: ${(e as Error).message}` })
+                } finally {
+                  setGuardando(false)
+                }
+              }}
+            >
+              {guardando ? 'Guardando…' : 'Guardar'}
+            </button>
+            {!efectividadOk && (
+              <p role="alert" className="tag warn" style={{ whiteSpace: 'normal' }}>
+                La efectividad debe ser un entero de 1 a 100
+              </p>
+            )}
+            {aviso && (
+              <p role="status" className={'tag' + (aviso.ok ? '' : ' warn')} style={{ whiteSpace: 'normal' }}>
+                {aviso.texto}
+              </p>
+            )}
+          </div>
+        </>
+      )}
+    </section>
   )
 }

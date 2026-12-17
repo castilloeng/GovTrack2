@@ -92,7 +92,7 @@ fun FormularioScreen(
     val seccion = form.seccionNumero()
     // Con las fotos, los datos de la credencial no se editan (salvo la sección, por ahora).
     val bloq = hayLectura
-    val ineConError = if (hayLectura) CAMPOS_LECTURA.filterKeys { it in errores } else emptyMap()
+    val ineConError = if (hayLectura) CAMPOS_INE.filterKeys { it in errores } else emptyMap()
 
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()
@@ -319,10 +319,10 @@ private fun Campo(
         trailingIcon = if (bloqueado) ({ Text("🔒") }) else null,
         colors = if (bloqueado) {
             OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Paleta.Bloqueado,
-                unfocusedContainerColor = Paleta.Bloqueado,
-                focusedBorderColor = Paleta.BordeBloqueado,
-                unfocusedBorderColor = Paleta.BordeBloqueado,
+                focusedContainerColor = Paleta.GuindaSuave,
+                unfocusedContainerColor = Paleta.GuindaSuave,
+                focusedBorderColor = Paleta.Borde,
+                unfocusedBorderColor = Paleta.Borde,
             )
         } else {
             OutlinedTextFieldDefaults.colors()

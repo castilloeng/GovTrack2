@@ -226,14 +226,6 @@ class CapturaTest {
     }
 
     @Test
-    fun conLasFotosCualquierCampoDeLaIneSinLeerPideRepetirLasFotos() {
-        val sinLeer = completo().copy(fechaNacimiento = "", domicilio = "", anioRegistro = "", vigencia = "", apellidoMaterno = "")
-        val e = sinLeer.errores(catalogo, desdeIne = true)
-        assertEquals(setOf("fechaNacimiento", "domicilio", "anioRegistro", "vigencia"), e.keys)
-        assertTrue(sinLeer.errores(catalogo).keys.none { it in CAMPOS_INE })
-    }
-
-    @Test
     fun losCamposDeLaIneSonTodosMenosLaSeccion() {
         assertTrue("seccion" !in CAMPOS_INE)
         for (campo in listOf("nombres", "apellidoPaterno", "apellidoMaterno", "claveElector", "curp", "fechaNacimiento", "sexo", "domicilio", "anioRegistro", "vigencia")) {

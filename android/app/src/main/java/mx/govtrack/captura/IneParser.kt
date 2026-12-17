@@ -143,7 +143,7 @@ object IneParser {
 
     // --------------------------------------------------------------- reverso
 
-    private val MRZ_LINEA2 = Regex("([0-9OIBSZ]{7})([MFH])([0-9OIBSZ]{7})MEX")
+    private val MRZ_LINEA2 = Regex("([0-9OIBSZ]{7})([MF])([0-9OIBSZ]{7})MEX")
 
     fun parseReverso(raw: String): Reverso {
         val compactas = raw.lines().map { compactarMrz(it) }.filter { it.length >= 10 }
@@ -162,8 +162,7 @@ object IneParser {
             val g3 = aDigitos(m.groupValues[3])
             nacimiento = g1.substring(0, 6)
             nacimientoOk = mrzDigito(nacimiento) == g1[6].digitToInt()
-            // El OCR a veces lee la M del MRZ como H (los dos son hombre en la CURP, pero el MRZ solo usa M y F).
-            sexo = if (m.groupValues[2] == "H") "M" else m.groupValues[2]
+            sexo = m.groupValues[2]
             vencimiento = g3.substring(0, 6)
             vencimientoOk = mrzDigito(vencimiento) == g3[6].digitToInt()
             l2 = c

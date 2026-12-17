@@ -2,6 +2,7 @@ import { ContextoProvider } from './componentes/Contexto'
 import { useRuta } from './router'
 import Login from './paginas/Login'
 import Panel from './paginas/Panel'
+import Operadores from './paginas/Operadores'
 import Seccion from './paginas/Seccion'
 import Secciones from './paginas/Secciones'
 import Importar from './paginas/Importar'
@@ -9,6 +10,8 @@ import Configuracion from './paginas/Configuracion'
 import ApiDocs from './paginas/ApiDocs'
 import Usuarios from './paginas/Usuarios'
 import Equipo from './paginas/Equipo'
+import Asignaciones from './paginas/Asignaciones'
+import Prioridad from './paginas/Prioridad'
 import Pendiente from './paginas/Pendiente'
 
 // Pantallas según diseno/DISENO.md. Secciones y colonias ya usan la API; el resto aún usa los datos de ejemplo (src/datos.ts).
@@ -16,6 +19,8 @@ import Pendiente from './paginas/Pendiente'
 function Pantalla({ ruta }: { ruta: string }) {
   let m: RegExpMatchArray | null
   if (ruta === '/') return <Panel />
+  if (ruta === '/operadores') return <Operadores />
+  if ((m = ruta.match(/^\/operadores\/(\d+)$/))) return <Operadores id={Number(m[1])} />
   if ((m = ruta.match(/^\/secciones\/(\d{1,4})$/))) return <Seccion key={m[1]} numero={Number(m[1])} />
   // `key` por vista: cada una se monta de cero y nunca pinta las filas de la otra mientras carga.
   if (ruta === '/secciones' || ruta === '/resultados') return <Secciones key="secciones" vista="secciones" />
@@ -23,8 +28,10 @@ function Pantalla({ ruta }: { ruta: string }) {
   if (ruta === '/importaciones') return <Importar />
   if (ruta === '/configuracion') return <Configuracion />
   if (ruta === '/api-docs') return <ApiDocs />
+  if (ruta === '/asignaciones') return <Asignaciones />
   if (ruta === '/usuarios') return <Usuarios />
   if (ruta === '/equipo') return <Equipo />
+  if (ruta === '/prioridad') return <Prioridad />
   return <Pendiente titulo="Página no encontrada" desc={`No existe la ruta ${ruta}.`} />
 }
 

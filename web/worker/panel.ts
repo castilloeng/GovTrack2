@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { accesoMunicipio, idParam, type Ctx, type Env } from './comun'
 
 // Panel del municipio (DISENO.md §5 "Panel del municipio"): indicadores, resultado por elección y actividad reciente.
-// La tabla "Coordinadores por sección" usa GET /municipios/:mid/secciones (geografia.ts).
+// La tabla "Cobertura por sección" usa GET /municipios/:mid/secciones (geografia.ts).
 
 const panel = new Hono<Env>()
 
@@ -15,9 +15,8 @@ async function procesoId(c: Ctx): Promise<number | null> {
 }
 
 /**
- * Indicadores del municipio y votación total de cada elección del proceso. El equipo cuenta solo a las personas
- * dadas de alta y activas (coordinadores de sección, líderes territoriales y promotores); `ciudadanos` son los
- * promovidos registrados desde la app.
+ * Indicadores del municipio y votación total de cada elección del proceso.
+ * Operadores y enlaces siguen la misma definición que /operadores y /enlaces (estructura.ts).
  */
 panel.get('/municipios/:mid/panel', async (c) => {
   const mid = idParam(c.req.param('mid'), 'municipio')
@@ -27,13 +26,23 @@ panel.get('/municipios/:mid/panel', async (c) => {
 
   const [kpis, elecciones, votos] = await db.batch([
     db.prepare(
-      `SELECT (SELECT count(*) FROM seccion WHERE municipio_id = ?1) AS secciones,
-              (SELECT count(DISTINCT x.seccion_id) FROM integrante_seccion x
-                 JOIN integrante i ON i.id = x.integrante_id AND i.deleted_at IS NULL AND i.municipio_id = ?1) AS secciones_cubiertas,
-              (SELECT count(*) FROM integrante WHERE municipio_id = ?1 AND deleted_at IS NULL AND nivel = 'COORDINADOR_SECCION') AS coordinadores,
-              (SELECT count(*) FROM integrante WHERE municipio_id = ?1 AND deleted_at IS NULL AND nivel = 'LIDER_TERRITORIAL') AS lideres,
-              (SELECT count(*) FROM integrante WHERE municipio_id = ?1 AND deleted_at IS NULL AND nivel = 'PROMOTOR') AS promotores,
-              (SELECT count(*) FROM ciudadano WHERE municipio_id = ?1 AND deleted_at IS NULL) AS ciudadanos,
+      `WITH asig AS (
+         SELECT a.seccion_id, a.colonia_id, a.operador_id, a.num_personas
+         FROM operador_asignacion a
+         JOIN persona o ON o.id = a.operador_id
+         JOIN seccion s ON s.id = a.seccion_id
+         WHERE a.deleted_at IS NULL AND o.deleted_at IS NULL AND s.municipio_id = ?1)
+       SELECT (SELECT count(*) FROM seccion WHERE municipio_id = ?1) AS secciones,
+              (SELECT count(DISTINCT seccion_id) FROM asig) AS secciones_cubiertas,
+              (SELECT count(*) FROM persona p WHERE p.municipio_id = ?1 AND p.deleted_at IS NULL
+                 AND (EXISTS (SELECT 1 FROM asig WHERE operador_id = p.id)
+                      OR EXISTS (SELECT 1 FROM operador_enlace WHERE operador_id = p.id))) AS operadores,
+              (SELECT count(DISTINCT colonia_id) FROM asig) AS colonias,
+              (SELECT count(DISTINCT oe.enlace_id) FROM operador_enlace oe
+                 JOIN persona o ON o.id = oe.operador_id AND o.deleted_at IS NULL
+                 JOIN persona e ON e.id = oe.enlace_id AND e.deleted_at IS NULL
+                 WHERE e.municipio_id = ?1) AS enlaces,
+              (SELECT coalesce(sum(num_personas), 0) FROM asig) AS personas,
               (SELECT coalesce(sum(k.lista_nominal), 0) FROM casilla k JOIN seccion s ON s.id = k.seccion_id
                  WHERE s.municipio_id = ?1 AND k.proceso_id = ?2) AS ln`,
     ).bind(mid, proceso),
@@ -70,8 +79,8 @@ panel.get('/municipios/:mid/panel', async (c) => {
 })
 
 /**
- * Actividad reciente del municipio: altas y bajas del equipo e importaciones, la más reciente primero.
- * ?limite= (máx. 50, por omisión 10)
+ * Actividad reciente del municipio: altas y bajas de asignaciones e importaciones, la más reciente primero.
+ * En las bajas, `sin_operador` indica que la sección no tiene hoy ningún operador. ?limite= (máx. 50, por omisión 10)
  */
 panel.get('/municipios/:mid/actividad', async (c) => {
   const mid = idParam(c.req.param('mid'), 'municipio')
@@ -80,26 +89,34 @@ panel.get('/municipios/:mid/actividad', async (c) => {
 
   const { results } = await c.env.DB.prepare(
     `SELECT * FROM (
-       SELECT 'alta' AS tipo, i.created_at AS fecha, i.nombre AS persona, i.nivel AS nivel,
-              u.nombre AS usuario, NULL AS archivo, NULL AS destino, NULL AS filas_ok, NULL AS filas_error
-       FROM integrante i LEFT JOIN usuario u ON u.id = i.created_by
-       WHERE i.municipio_id = ?1
+       SELECT 'alta' AS tipo, a.created_at AS fecha, s.numero AS seccion, col.nombre AS colonia, o.nombre AS operador,
+              u.nombre AS usuario, NULL AS archivo, NULL AS destino, NULL AS filas_ok, NULL AS filas_error, 0 AS sin_operador
+       FROM operador_asignacion a
+       JOIN seccion s ON s.id = a.seccion_id JOIN colonia col ON col.id = a.colonia_id JOIN persona o ON o.id = a.operador_id
+       LEFT JOIN usuario u ON u.id = a.created_by
+       WHERE s.municipio_id = ?1
        UNION ALL
-       SELECT 'baja', i.deleted_at, i.nombre, i.nivel, NULL, NULL, NULL, NULL, NULL
-       FROM integrante i WHERE i.municipio_id = ?1 AND i.deleted_at IS NOT NULL
+       SELECT 'baja', a.deleted_at, s.numero, col.nombre, o.nombre, NULL, NULL, NULL, NULL, NULL,
+              NOT EXISTS (SELECT 1 FROM operador_asignacion a2 JOIN persona o2 ON o2.id = a2.operador_id
+                          WHERE a2.seccion_id = a.seccion_id AND a2.deleted_at IS NULL AND o2.deleted_at IS NULL)
+       FROM operador_asignacion a
+       JOIN seccion s ON s.id = a.seccion_id JOIN colonia col ON col.id = a.colonia_id JOIN persona o ON o.id = a.operador_id
+       WHERE s.municipio_id = ?1 AND a.deleted_at IS NOT NULL
        UNION ALL
-       SELECT 'importacion', i.created_at, NULL, NULL, u.nombre, i.archivo, i.destino, i.filas_ok, i.filas_error
+       SELECT 'importacion', i.created_at, NULL, NULL, NULL, u.nombre, i.archivo, i.destino, i.filas_ok, i.filas_error, 0
        FROM importacion i JOIN usuario u ON u.id = i.usuario_id
        WHERE i.municipio_id = ?1 OR i.municipio_id IS NULL)
      ORDER BY fecha DESC LIMIT ?2`,
   )
     .bind(mid, limite)
-    .all<Record<string, unknown> & { tipo: string }>()
+    .all<Record<string, unknown> & { tipo: string; sin_operador: number }>()
 
   // Cada tipo devuelve solo sus campos.
   return c.json(
-    results.map(({ tipo, fecha, persona, nivel, usuario, archivo, destino, filas_ok, filas_error }) =>
-      tipo === 'importacion' ? { tipo, fecha, usuario, archivo, destino, filas_ok, filas_error } : { tipo, fecha, persona, nivel, usuario },
+    results.map(({ tipo, fecha, seccion, colonia, operador, usuario, archivo, destino, filas_ok, filas_error, sin_operador }) =>
+      tipo === 'importacion'
+        ? { tipo, fecha, usuario, archivo, destino, filas_ok, filas_error }
+        : { tipo, fecha, seccion, colonia, operador, usuario, ...(tipo === 'baja' ? { sin_operador: !!sin_operador } : {}) },
     ),
   )
 })

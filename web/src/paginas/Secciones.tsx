@@ -17,9 +17,13 @@ type Vista = 'secciones' | 'colonias'
 const FILTROS: Record<Vista, { id: string; texto: string }[]> = {
   secciones: [
     { id: '', texto: 'Todas' },
-    { id: 'sin-coordinador', texto: 'Sin coordinador' },
+    { id: 'sin-operador', texto: 'Sin operador' },
+    { id: 'huecos', texto: 'Con colonias sin operador' },
   ],
-  colonias: [{ id: '', texto: 'Todas' }],
+  colonias: [
+    { id: '', texto: 'Todas' },
+    { id: 'sin-operador', texto: 'Sin operador' },
+  ],
 }
 
 export default function Secciones({ vista }: { vista: Vista }) {
@@ -78,7 +82,7 @@ export default function Secciones({ vista }: { vista: Vista }) {
               onChange={(e) => setTexto(e.target.value)}
             />
           </label>
-          <div className="seg" role="group" aria-label="Filtrar" hidden={FILTROS[vista].length < 2}>
+          <div className="seg" role="group" aria-label="Filtrar">
             {FILTROS[vista].map((f) => (
               <button key={f.id} className="btn md" type="button" aria-pressed={filtro === f.id} onClick={() => setFiltro(f.id)}>
                 {f.texto}
@@ -141,6 +145,12 @@ export default function Secciones({ vista }: { vista: Vista }) {
   )
 }
 
+function Estado({ operadores, sinCubrir }: { operadores: number; sinCubrir: number }) {
+  if (operadores === 0) return <span className="tag warn">Sin operador</span>
+  if (sinCubrir > 0) return <span className="tag warn">{n(sinCubrir)} sin operador</span>
+  return <span className="tag">Cubierta</span>
+}
+
 function TablaSecciones({ filas }: { filas: SeccionFila[] }) {
   return (
     <div className="tbl-wrap">
@@ -150,10 +160,11 @@ function TablaSecciones({ filas }: { filas: SeccionFila[] }) {
             <th>Sección</th>
             <th className="col-sec">Tipo</th>
             <th className="r">Colonias</th>
-            <th>Coordinador</th>
-            <th className="r">Promovidos</th>
+            <th className="r">Operadores</th>
+            <th className="r">Personas</th>
             <th className="r col-sec">Casillas</th>
             <th className="r">Lista nominal</th>
+            <th>Estado</th>
           </tr>
         </thead>
         <tbody>
@@ -169,14 +180,15 @@ function TablaSecciones({ filas }: { filas: SeccionFila[] }) {
                 {s.tipo ? nombrePropio(s.tipo) : '—'}
               </td>
               <td className="r num" data-label="Colonias">
-                {n(s.colonias)}
+                {n(s.colonias_cubiertas)} / {n(s.colonias)}
               </td>
-              <td data-label="Coordinador" className="ancho">
-                {s.coordinadores.length ? s.coordinadores.map((c) => nombrePropio(c.nombre)).join(', ') : <span className="tag warn">Sin coordinador</span>}
-              </td>
-              <td className="r num" data-label="Promovidos">{n(s.ciudadanos)}</td>
+              <td className="r num" data-label="Operadores">{n(s.operadores)}</td>
+              <td className="r num" data-label="Personas">{n(s.personas)}</td>
               <td className="r num col-sec" data-label="Casillas">{n(s.casillas)}</td>
               <td className="r num" data-label="Lista nominal">{n(s.ln)}</td>
+              <td data-label="Estado">
+                <Estado operadores={s.operadores} sinCubrir={s.colonias - s.colonias_cubiertas} />
+              </td>
             </tr>
           ))}
         </tbody>
@@ -195,6 +207,9 @@ function TablaColonias({ filas, municipioId, puedeEditar, onCambio }: { filas: C
             <th>Colonia</th>
             <th className="col-sec">CP</th>
             <th>Secciones</th>
+            <th className="r">Operadores</th>
+            <th className="r">Personas</th>
+            <th>Estado</th>
             {puedeEditar && <th aria-label="Acciones" />}
           </tr>
         </thead>
@@ -218,6 +233,9 @@ function TablaColonias({ filas, municipioId, puedeEditar, onCambio }: { filas: C
                   ))}
                 </span>
               </td>
+              <td className="r num" data-label="Operadores">{n(c.operadores)}</td>
+              <td className="r num" data-label="Personas">{n(c.personas)}</td>
+              <td data-label="Estado">{c.operadores > 0 ? <span className="tag">Cubierta</span> : <span className="tag warn">Sin operador</span>}</td>
               {puedeEditar && (
                 <td data-label="">
                   <button type="button" className="link-btn" onClick={() => setEditando(c)} aria-label={`Editar ${c.nombre}`}>

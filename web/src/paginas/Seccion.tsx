@@ -3,20 +3,21 @@ import Shell from '../componentes/Shell'
 import { BarrasPartidos } from '../componentes/ui'
 import { useContexto } from '../componentes/Contexto'
 import { AgregarColonia, EditarSeccion } from '../componentes/FormulariosGeografia'
-import { api, useApi, type ColoniaDeSeccion, type EleccionResultados, type SeccionDetalle } from '../api'
-import { n, nombreCargo, nombrePropio, numSeccion, pct } from '../formato'
+import { api, useApi, type ColoniaDeSeccion, type EleccionResultados, type EventoHistorial, type SeccionDetalle } from '../api'
+import { abreviar, cuando, n, nombreCargo, nombrePropio, numSeccion, pct } from '../formato'
 import { IcoMas } from '../iconos'
 import { Link } from '../router'
 
-// Detalle de sección (diseno/pantallas/Seccion.dc.html). Pestañas: Resultados, Equipo y Colonias.
+// Detalle de sección (diseno/pantallas/Seccion.dc.html). Pestañas: Resultados, Estructura, Colonias, Historial.
 // La URL lleva el número de sección (/secciones/1265); se resuelve dentro del municipio elegido.
 
-type Pestana = 'resultados' | 'equipo' | 'colonias'
+type Pestana = 'resultados' | 'estructura' | 'colonias' | 'historial'
 
 const PESTANAS: { id: Pestana; texto: string }[] = [
   { id: 'resultados', texto: 'Resultados' },
-  { id: 'equipo', texto: 'Equipo' },
+  { id: 'estructura', texto: 'Estructura' },
   { id: 'colonias', texto: 'Colonias' },
+  { id: 'historial', texto: 'Historial' },
 ]
 
 export default function Seccion({ numero }: { numero: number }) {
@@ -90,10 +91,12 @@ export default function Seccion({ numero }: { numero: number }) {
               {pestana === 'resultados' && (
                 <>
                   <Resultados seccion={d} />
+                  <Estructura colonias={colonias} />
                 </>
               )}
-              {pestana === 'equipo' && <Equipo seccion={d} />}
+              {pestana === 'estructura' && <Estructura colonias={colonias} />}
               {pestana === 'colonias' && <Colonias seccion={d} colonias={colonias} puedeEditar={puedeCapturar} onCambio={recargar} />}
+              {pestana === 'historial' && <Historial seccionId={d.id} />}
             </div>
           </>
         )}
@@ -140,7 +143,7 @@ function Resultados({ seccion }: { seccion: SeccionDetalle }) {
           No hay resultados de {nombreCargo(eleccion.cargo)} en esta sección para el {proceso.toLowerCase()}.
         </section>
       ) : (
-        <TablaResultados eleccion={eleccion} personas={seccion.ciudadanos} anio={proceso.replace(/\D/g, '')} />
+        <TablaResultados eleccion={eleccion} personas={seccion.personas} anio={proceso.replace(/\D/g, '')} />
       )}
     </>
   )
@@ -226,7 +229,7 @@ function TablaResultados({ eleccion, personas, anio }: { eleccion: EleccionResul
             </div>
           </div>
           <div>
-            <div className="nota">Promovidos registrados</div>
+            <div className="nota">Personas movilizadas</div>
             <div className="num" style={{ fontSize: 20, marginTop: 2 }}>
               {n(personas)}
             </div>
@@ -243,43 +246,44 @@ function Cargando({ colonias }: { colonias?: ColoniaDeSeccion[] }) {
   return null
 }
 
-function Equipo({ seccion }: { seccion: SeccionDetalle }) {
-  const { usuario } = useContexto()
+function Estructura({ colonias }: { colonias?: ColoniaDeSeccion[] }) {
   return (
     <section className="card" style={{ overflow: 'hidden' }}>
       <div className="card-head">
-        <h2>Coordinador de la sección</h2>
-        {usuario.rol === 'ADMIN' && (
-          <Link to="/equipo" className="btn">
-            Ver equipo
-          </Link>
-        )}
+        <h2>Estructura en la sección</h2>
+        <Link to="/operadores" className="btn">
+          Ver operadores
+        </Link>
       </div>
-      {seccion.coordinadores.length === 0 ? (
-        <div className="vacio">Esta sección todavía no tiene coordinador.</div>
-      ) : (
+      <Cargando colonias={colonias} />
+      {colonias && colonias.length > 0 && (
         <div className="tbl-wrap">
           <table className="tbl apilable">
             <thead>
               <tr>
-                <th>Nombre</th>
-                <th>Teléfono</th>
+                <th>Colonia</th>
+                <th className="r">Operadores</th>
+                <th className="r">Personas</th>
+                <th className="col-sec">Enlaces</th>
+                <th>Estado</th>
               </tr>
             </thead>
             <tbody>
-              {seccion.coordinadores.map((c) => (
+              {colonias.map((c) => (
                 <tr key={c.id}>
-                  <td style={{ fontWeight: 600 }}>{nombrePropio(c.nombre)}</td>
-                  <td className="num" data-label="Teléfono">{c.telefono}</td>
+                  <td style={{ fontWeight: 600 }}>{c.nombre}</td>
+                  <td className="r num" data-label="Operadores">{n(c.operadores)}</td>
+                  <td className="r num" data-label="Personas">{n(c.personas)}</td>
+                  <td className="col-sec ancho" data-label="Enlaces" style={c.enlaces.length ? undefined : { color: 'var(--muted)' }}>
+                    {c.enlaces.length ? c.enlaces.map((e) => abreviar(nombrePropio(e.nombre))).join(', ') : '—'}
+                  </td>
+                  <td data-label="Estado">{c.operadores > 0 ? <span className="tag">Cubierta</span> : <span className="tag warn">Sin operador</span>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      <div className="card-foot">
-        <span className="num">{n(seccion.ciudadanos)}</span> promovidos registrados con esta sección
-      </div>
     </section>
   )
 }
@@ -328,6 +332,7 @@ function Colonias({ seccion, colonias, puedeEditar, onCambio }: { seccion: Secci
                 <th>Colonia</th>
                 <th className="col-sec">CP</th>
                 <th>También en</th>
+                <th>Estado</th>
                 {puedeEditar && <th aria-label="Acciones" />}
               </tr>
             </thead>
@@ -351,6 +356,7 @@ function Colonias({ seccion, colonias, puedeEditar, onCambio }: { seccion: Secci
                       ))}
                     </span>
                   </td>
+                  <td data-label="Estado">{c.operadores > 0 ? <span className="tag">Cubierta</span> : <span className="tag warn">Sin operador</span>}</td>
                   {puedeEditar && (
                     <td data-label="">
                       <button type="button" className="link-btn" onClick={() => quitar(c)} aria-label={`Quitar ${c.nombre} de la sección`}>
@@ -375,6 +381,41 @@ function Colonias({ seccion, colonias, puedeEditar, onCambio }: { seccion: Secci
             onCambio()
           }}
         />
+      )}
+    </section>
+  )
+}
+
+function Historial({ seccionId }: { seccionId: number }) {
+  const { datos, error } = useApi<EventoHistorial[]>(`/secciones/${seccionId}/historial`)
+  return (
+    <section className="card" style={{ padding: 18 }}>
+      <h2 style={{ marginBottom: 12 }}>Historial</h2>
+      {error ? (
+        <p role="alert" className="nota">
+          {error.message}
+        </p>
+      ) : !datos ? (
+        <p className="nota">Cargando…</p>
+      ) : datos.length === 0 ? (
+        <p className="nota">Sin movimientos registrados.</p>
+      ) : (
+        <ul className="bitacora actividad">
+          {datos.map((h, i) => (
+            <li key={i} style={{ gap: 10 }}>
+              <span className={'punto' + (h.tipo === 'baja' ? ' warn' : '')} aria-hidden="true" />
+              <div>
+                <div>
+                  {h.tipo === 'alta' ? 'Nueva asignación' : 'Baja de asignación'}: {h.colonia} · {nombrePropio(h.operador)}
+                </div>
+                <div className="nota" style={{ marginTop: 2 }}>
+                  {cuando(h.fecha)}
+                  {h.usuario && ` · ${h.usuario}`}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   )
