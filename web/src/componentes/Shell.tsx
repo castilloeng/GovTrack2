@@ -37,6 +37,7 @@ const MENU: Grupo[] = [
       // Para volver a mostrarlos, quitar `oculto: true`.
       { to: '/operadores', texto: 'Operadores y enlaces', icono: <IcoPersonas />, activo: empieza('/operadores'), oculto: true },
       { to: '/asignaciones', texto: 'Asignaciones', icono: <IcoLista />, activo: empieza('/asignaciones'), oculto: true },
+      { to: '/promovidos', texto: 'Promovidos', icono: <IcoPersonas />, activo: empieza('/promovidos'), roles: ['ADMIN', 'CAPTURISTA'] },
       { to: '/equipo', texto: 'Coordinadores y promotores', icono: <IcoUsuario />, activo: empieza('/equipo'), roles: ['ADMIN'] },
     ],
   },

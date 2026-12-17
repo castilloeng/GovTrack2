@@ -252,21 +252,29 @@ ciudadanos.post('/movil/ciudadanos', async (c) => {
     // Carrera con un reintento (mismo uuid) o persona ya registrada.
     const dup = await db
       .prepare(
-        `SELECT c.id, c.uuid, c.created_by, ${NOMBRE_COMPLETO} AS nombre, c.created_at, u.nombre AS capturado_por
-         FROM ciudadano c JOIN usuario u ON u.id = c.created_by
+        `SELECT c.id, c.uuid FROM ciudadano c
          WHERE c.deleted_at IS NULL AND (c.uuid = ?1 OR (?2 IS NOT NULL AND c.curp = ?2) OR (?3 IS NOT NULL AND c.clave_elector = ?3))
          ORDER BY (c.uuid = ?1) DESC LIMIT 1`,
       )
       .bind(uuid, curp, clave)
-      .first<{ id: number; uuid: string; created_by: number; nombre: string; created_at: string; capturado_por: string }>()
+      .first<{ id: number; uuid: string }>()
     if (dup?.uuid === uuid) return c.json({ id: dup.id, uuid, ya_existia: true })
-    return c.json(
-      {
-        error: 'Esta persona ya está registrada',
-        duplicado: dup ? { nombre: dup.nombre, capturado_por: dup.capturado_por, fecha: dup.created_at } : null,
-      },
-      409,
-    )
+    // Se guarda el intento para el coordinador general. Al líder no se le dice quién lo había registrado.
+    if (dup) {
+      await db
+        .prepare(
+          `INSERT OR IGNORE INTO intento_duplicado
+             (uuid, municipio_id, ciudadano_id, intentado_por, nombre, curp, clave_elector, telefono, seccion_numero, capturado_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(
+          uuid, municipioId, dup.id, u.id,
+          [datos.nombres, datos.apellido_paterno, datos.apellido_materno].filter(Boolean).join(' '),
+          curp, clave, datos.telefono, seccionNumero, datos.capturado_at,
+        )
+        .run()
+    }
+    return c.json({ error: 'Esta persona ya está registrada' }, 409)
   }
 })
 
@@ -396,6 +404,49 @@ ciudadanos.get('/municipios/:mid/ciudadanos', async (c) => {
     pagina,
     filas: (filas.results as { archivos: string }[]).map((f) => ({ ...f, archivos: JSON.parse(f.archivos) })),
   })
+})
+
+/**
+ * Intentos de registrar a alguien ya registrado (solo ADMIN). Cada fila trae quién lo intentó y el registro original
+ * con quién lo capturó. ?q= nombre, CURP o clave · ?intentado_por= id de usuario · ?pagina= · ?limite= (máx. 100)
+ */
+ciudadanos.get('/municipios/:mid/duplicados', async (c) => {
+  const mid = idParam(c.req.param('mid'), 'municipio')
+  const u = (await accesoMunicipio(c, mid))!
+  if (u.rol !== 'ADMIN') throw new ErrorApi(403, 'Solo el administrador consulta los duplicados')
+  const q = (c.req.query('q') ?? '').trim()
+  const where = ['i.municipio_id = ?']
+  const args: unknown[] = [mid]
+  if (q) {
+    where.push('(i.nombre LIKE ? OR i.curp LIKE ? OR i.clave_elector LIKE ?)')
+    args.push(`%${q}%`, `${q.toUpperCase()}%`, `${q.toUpperCase()}%`)
+  }
+  if (c.req.query('intentado_por')) {
+    where.push('i.intentado_por = ?')
+    args.push(idParam(c.req.query('intentado_por'), 'intentado_por'))
+  }
+  const pagina = Math.max(1, Number(c.req.query('pagina')) || 1)
+  const limite = Math.min(100, Math.max(1, Number(c.req.query('limite')) || 50))
+  const db = c.env.DB
+  const [cuenta, filas] = await db.batch([
+    db.prepare(`SELECT count(*) AS total FROM intento_duplicado i WHERE ${where.join(' AND ')}`).bind(...args),
+    db
+      .prepare(
+        `SELECT i.id, i.nombre, i.curp, i.clave_elector, i.telefono, i.seccion_numero AS seccion, i.created_at,
+                i.intentado_por, ui.nombre AS intento_nombre,
+                c.id AS original_id, ${NOMBRE_COMPLETO} AS original_nombre, c.created_at AS original_fecha,
+                uo.nombre AS original_capturista,
+                (SELECT count(*) FROM intento_duplicado x WHERE x.ciudadano_id = i.ciudadano_id) AS veces
+         FROM intento_duplicado i
+         JOIN usuario ui ON ui.id = i.intentado_por
+         JOIN ciudadano c ON c.id = i.ciudadano_id
+         JOIN usuario uo ON uo.id = c.created_by
+         WHERE ${where.join(' AND ')}
+         ORDER BY i.id DESC LIMIT ? OFFSET ?`,
+      )
+      .bind(...args, limite, (pagina - 1) * limite),
+  ])
+  return c.json({ total: (cuenta.results[0] as { total: number }).total, pagina, filas: filas.results })
 })
 
 /** Descarga una foto o la firma de un registro (ADMIN y CAPTURISTA del municipio). */

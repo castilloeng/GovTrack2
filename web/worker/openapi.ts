@@ -1028,7 +1028,7 @@ export const openapi = {
         summary: 'Registrar un ciudadano',
         description:
           'Idempotente por `uuid`: si el celular reintenta, responde 200 con `ya_existia: true` y el mismo `id`. ' +
-          'Si la CURP o la clave de elector ya están registradas responde 409 con `duplicado` (nombre, quién lo capturó y cuándo). ' +
+          'Si la CURP o la clave de elector ya están registradas responde 409 sin decir quién lo capturó; el intento queda guardado para el coordinador general (`GET /municipios/{mid}/duplicados`). ' +
           'La colonia y la casilla deben ser del municipio. Después se suben las fotos y la firma con `PUT /movil/ciudadanos/{uuid}/archivos/{tipo}`.',
         requestBody: cuerpo(ref('CiudadanoEntrada')),
         responses: {
@@ -1038,7 +1038,7 @@ export const openapi = {
           '401': err('No autenticado.'),
           '403': err('Rol CONSULTA o sin acceso al municipio.'),
           '409': json(
-            { type: 'object', properties: { error: { type: 'string' }, duplicado: nullable('object', { properties: { nombre: { type: 'string' }, capturado_por: { type: 'string' }, fecha: { type: 'string', format: 'date-time' } } }) } },
+            { type: 'object', properties: { error: { type: 'string' } } },
             'La persona ya está registrada (o el uuid es de otro usuario).',
           ),
         },
@@ -1083,6 +1083,52 @@ export const openapi = {
           '400': err('Filtro inválido.'),
           '401': err('No autenticado.'),
           '403': err('Rol CONSULTA o LIDER, o sin acceso al municipio.'),
+        },
+      },
+    },
+    '/municipios/{mid}/duplicados': {
+      get: {
+        tags: ['Ciudadanos'],
+        summary: 'Intentos de registrar a un promovido repetido',
+        description: 'Solo ADMIN. Cada intento trae quién lo hizo y el registro original con quién lo capturó. Más reciente primero.',
+        parameters: [
+          MID,
+          query('q', 'Parte del nombre, o inicio de la CURP o de la clave de elector.'),
+          query('intentado_por', 'Id del usuario que hizo el intento.', { type: 'integer' }),
+          ...PAGINA,
+        ],
+        responses: {
+          '200': json({
+            type: 'object',
+            properties: {
+              total: int,
+              pagina: int,
+              filas: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: int,
+                    nombre: { type: 'string' },
+                    curp: nullable('string'),
+                    clave_elector: nullable('string'),
+                    telefono: nullable('string'),
+                    seccion: nullable('integer'),
+                    created_at: { type: 'string', format: 'date-time' },
+                    intentado_por: int,
+                    intento_nombre: { type: 'string' },
+                    original_id: int,
+                    original_nombre: { type: 'string' },
+                    original_fecha: { type: 'string', format: 'date-time' },
+                    original_capturista: { type: 'string' },
+                    veces: { type: 'integer', description: 'Intentos totales contra ese mismo registro.' },
+                  },
+                },
+              },
+            },
+          }),
+          '401': err('No autenticado.'),
+          '403': err('No es ADMIN, o sin acceso al municipio.'),
         },
       },
     },
