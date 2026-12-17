@@ -91,6 +91,7 @@ private val Detectada = Color(0xFF3DDC97)
 @Composable
 fun CamaraScreen(
     titulo: String,
+    esFrente: Boolean,
     ayuda: String,
     ocupado: Boolean,
     reconoce: ((String) -> Boolean)?,
@@ -280,13 +281,29 @@ fun CamaraScreen(
             Modifier.fillMaxWidth().systemBarsPadding().padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                titulo,
-                color = Color.White,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.background(Color(0x99000000)).padding(horizontal = 12.dp, vertical = 4.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth().background(if (esFrente) Color(0xFF1E5AA8) else Color(0xFF8A1538), RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(titulo, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (esFrente) "FRENTE" else "REVERSO", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                }
+                // Dibujo de la credencial por el lado que toca: foto y nombre (frente) o código de barras y líneas < < < (reverso).
+                Canvas(Modifier.size(width = 72.dp, height = 46.dp)) {
+                    drawRoundRect(Color.White, cornerRadius = CornerRadius(8f, 8f))
+                    val w = size.width
+                    val h = size.height
+                    val tinta = Color(0xFF444444)
+                    if (esFrente) {
+                        drawCircle(tinta, radius = h * 0.22f, center = Offset(w * 0.25f, h * 0.42f))
+                        for (i in 0..2) drawRect(tinta, Offset(w * 0.5f, h * (0.2f + i * 0.2f)), TamanoCompose(w * 0.38f, h * 0.08f))
+                    } else {
+                        for (i in 0 until 14) drawRect(tinta, Offset(w * (0.08f + i * 0.04f), h * 0.12f), TamanoCompose(if (i % 3 == 0) 5f else 2.5f, h * 0.3f))
+                        for (i in 0..2) drawRect(tinta, Offset(w * 0.08f, h * (0.55f + i * 0.13f)), TamanoCompose(w * 0.84f, h * 0.06f))
+                    }
+                }
+            }
             Text(
                 ayuda,
                 color = Color.White,

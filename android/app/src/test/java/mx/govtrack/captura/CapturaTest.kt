@@ -43,7 +43,7 @@ class CapturaTest {
     )
     private val ahora = Instant.parse("2026-12-17T03:04:05.678Z")
 
-    private fun completo() = Formulario.desdeIne(ine, catalogo).copy(telefono = "962 123 4567", ocupacion = "Comerciante", acepto = true)
+    private fun completo() = Formulario.desdeIne(ine, catalogo).copy(telefono = "962 123 4567", acepto = true)
 
     // ---------------------------------------------------------------- formato
 
@@ -116,16 +116,6 @@ class CapturaTest {
         assertEquals("C REFORMA 123, BARR GUADALUPE 30890, CACAHOATAN, CHIS.", f.domicilio)
     }
 
-    @Test
-    fun reutilizaLosUltimosValoresDeZonaYRuta() {
-        val f = Formulario.desdeIne(null, null, mapOf("zona" to "3", "ruta" to "A", "distritoLocal" to "20", "distritoFederal" to "07"))
-        assertEquals("3", f.zona)
-        assertEquals("A", f.ruta)
-        assertEquals("20", f.distritoLocal)
-        assertEquals("07", f.distritoFederal)
-        assertEquals("", f.nombres)
-    }
-
     // -------------------------------------------------------------- colonia
 
     @Test
@@ -185,10 +175,9 @@ class CapturaTest {
     @Test
     fun exigeLoObligatorio() {
         val e = Formulario().errores(catalogo)
-        for (campo in listOf("nombres", "apellidoPaterno", "sexo", "telefono", "ocupacion", "seccion", "acepto")) {
+        for (campo in listOf("nombres", "apellidoPaterno", "sexo", "telefono", "seccion", "acepto")) {
             assertTrue("debe exigir $campo", campo in e)
         }
-        assertFalse("correo es opcional", "correo" in e)
         assertFalse("CURP es opcional", "curp" in e)
     }
 
@@ -199,8 +188,8 @@ class CapturaTest {
 
     @Test
     fun validaTelefonoCorreoCurpYFechas() {
-        val e = completo().copy(telefono = "123", correo = "x@", curp = "XXX", claveElector = "YYY", fechaNacimiento = "31/02/1985", anioRegistro = "99").errores(catalogo)
-        assertEquals(setOf("telefono", "correo", "curp", "claveElector", "fechaNacimiento", "anioRegistro"), e.keys)
+        val e = completo().copy(telefono = "123", curp = "XXX", claveElector = "YYY", fechaNacimiento = "31/02/1985", anioRegistro = "99").errores(catalogo)
+        assertEquals(setOf("telefono", "curp", "claveElector", "fechaNacimiento", "anioRegistro"), e.keys)
     }
 
     @Test
@@ -240,7 +229,7 @@ class CapturaTest {
             assertTrue("$campo viene de la INE", campo in CAMPOS_INE)
         }
         // Lo que captura la persona no está bloqueado.
-        for (campo in listOf("telefono", "ocupacion", "correo", "coloniaId", "casillaId", "zona", "ruta", "estatus", "notas")) {
+        for (campo in listOf("telefono", "coloniaId", "casillaId", "notas")) {
             assertTrue("$campo no viene de la INE", campo !in CAMPOS_INE)
         }
     }
@@ -249,7 +238,7 @@ class CapturaTest {
 
     @Test
     fun armaElCuerpoDeLaApi() {
-        val p = completo().copy(coloniaId = 1, casillaId = 10, zona = "3", ruta = "A", distritoLocal = "20", distritoFederal = "07", estatus = "SIMPATIZANTE", notas = "Volver", correo = "JUAN@Mail.com")
+        val p = completo().copy(coloniaId = 1, casillaId = 10, notas = "Volver")
             .payload("11111111-2222-3333-4444-555555555555", 1, ahora)
         assertEquals("11111111-2222-3333-4444-555555555555", p.getString("uuid"))
         assertEquals(1, p.getInt("municipio_id"))
@@ -261,13 +250,8 @@ class CapturaTest {
         assertEquals(2003, p.getInt("anio_registro"))
         assertEquals(2029, p.getInt("vigencia"))
         assertEquals("9621234567", p.getString("telefono"))
-        assertEquals("juan@mail.com", p.getString("correo"))
-        assertEquals("Comerciante", p.getString("ocupacion"))
         assertEquals(1, p.getInt("colonia_id"))
         assertEquals(10, p.getInt("casilla_id"))
-        assertEquals("3", p.getString("zona"))
-        assertEquals("07", p.getString("distrito_federal"))
-        assertEquals("SIMPATIZANTE", p.getString("estatus"))
         assertEquals("Volver", p.getString("notas"))
         assertEquals("2026-12-17T03:04:05Z", p.getString("consentimiento_at"))
         assertEquals("2026-12-17T03:04:05Z", p.getString("capturado_at"))
@@ -275,9 +259,9 @@ class CapturaTest {
 
     @Test
     fun noMandaLoQueEstaVacio() {
-        val p = completo().copy(apellidoMaterno = "", curp = "", claveElector = "", fechaNacimiento = "", domicilio = "", anioRegistro = "", vigencia = "", correo = "", coloniaId = null)
+        val p = completo().copy(apellidoMaterno = "", curp = "", claveElector = "", fechaNacimiento = "", domicilio = "", anioRegistro = "", vigencia = "", coloniaId = null)
             .payload("11111111-2222-3333-4444-555555555555", 1, ahora)
-        for (campo in listOf("apellido_materno", "curp", "clave_elector", "fecha_nacimiento", "domicilio", "anio_registro", "vigencia", "correo", "colonia_id", "casilla_id", "estatus", "notas", "zona")) {
+        for (campo in listOf("apellido_materno", "curp", "clave_elector", "fecha_nacimiento", "domicilio", "anio_registro", "vigencia", "colonia_id", "casilla_id", "notas")) {
             assertFalse("no debe traer $campo", p.has(campo))
         }
         assertNotNull(p.getString("nombres"))

@@ -149,9 +149,7 @@ fun FormularioScreen(
         Campo("Clave de elector", form.claveElector, { onCambio(form.copy(claveElector = it.uppercase())) }, err("claveElector"), mayusculas = true, bloqueado = bloq)
         Campo("CURP", form.curp, { onCambio(form.copy(curp = it.uppercase())) }, err("curp"), mayusculas = true, bloqueado = bloq)
         Campo("Fecha de nacimiento (dd/mm/aaaa)", form.fechaNacimiento, { onCambio(form.copy(fechaNacimiento = it)) }, err("fechaNacimiento"), teclado = KeyboardType.Number, bloqueado = bloq)
-        Campo("Teléfono", form.telefono, { onCambio(form.copy(telefono = it)) }, err("telefono"), teclado = KeyboardType.Phone, pista = "10 dígitos")
-        Campo("Ocupación", form.ocupacion, { onCambio(form.copy(ocupacion = it)) }, err("ocupacion"), pista = "Ej. Comerciante, ama de casa, estudiante")
-        Campo("Correo electrónico (opcional)", form.correo, { onCambio(form.copy(correo = it)) }, err("correo"), teclado = KeyboardType.Email)
+        Campo("Teléfono (obligatorio)", form.telefono, { onCambio(form.copy(telefono = it)) }, err("telefono"), teclado = KeyboardType.Phone, pista = "10 dígitos")
 
         Etiqueta("Sexo")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -182,21 +180,6 @@ fun FormularioScreen(
             if (catalogo?.casillasDe(seccion)?.isEmpty() != false) "Sin casillas para esta sección" else "Elegir casilla",
             catalogo?.casillasDe(seccion)?.isNotEmpty() == true,
         ) { eligiendo = "casilla" }
-        Campo("Zona", form.zona, { onCambio(form.copy(zona = it)) }, null)
-        Campo("Ruta", form.ruta, { onCambio(form.copy(ruta = it)) }, null)
-        Campo("Distrito local", form.distritoLocal, { onCambio(form.copy(distritoLocal = it)) }, null)
-        Campo("Distrito federal", form.distritoFederal, { onCambio(form.copy(distritoFederal = it)) }, null)
-
-        Text("Estatus", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            for ((codigo, texto) in ESTATUS) {
-                FilterChip(
-                    selected = form.estatus == codigo,
-                    onClick = { onCambio(form.copy(estatus = if (form.estatus == codigo) null else codigo)) },
-                    label = { Text(texto) },
-                )
-            }
-        }
 
         Text("Notas", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.padding(top = 8.dp))
         Campo("Observaciones", form.notas, { onCambio(form.copy(notas = it)) }, null, pista = "Ej. Volver a visitar el sábado.", lineas = 3)
@@ -236,12 +219,9 @@ fun FormularioScreen(
                         "Clave elector" to form.claveElector,
                         "CURP" to form.curp,
                         "Teléfono" to form.telefono,
-                        "Ocupación" to form.ocupacion,
-                        "Correo" to form.correo,
                         "Municipio" to municipioParaMostrar(municipio).replace(" · ", ", "),
                         "Sección" to form.seccion,
                         "Colonia" to colonia.orEmpty(),
-                        "Estatus" to etiquetaEstatus(form.estatus).orEmpty(),
                     )) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                             Text(k, color = Gris, fontSize = 13.sp, modifier = Modifier.weight(0.4f))

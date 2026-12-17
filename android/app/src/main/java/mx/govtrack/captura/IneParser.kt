@@ -93,7 +93,8 @@ object IneParser {
 
         val fechaTexto = Regex("(\\d{2})[/\\-. ](\\d{2})[/\\-. ]((?:19|20)\\d{2})").find(plano)
             ?.let { "${it.groupValues[1]}/${it.groupValues[2]}/${it.groupValues[3]}" }
-        val fecha = (if (curpValida) fechaDeCurp(curp!!) else null) ?: fechaTexto
+        // La fecha de la CURP manda sobre la que se lea del texto del frente.
+        val fecha = (if (curp != null) fechaDeCurp(curp) else null) ?: fechaTexto
 
         val sexoTexto = Regex("SEXO\\s*[:.]?\\s*([HM])\\b").find(plano)?.groupValues?.get(1)
         val sexo = (if (curp != null) curp[10].toString() else null) ?: sexoTexto ?: clave?.get(14)?.toString()
@@ -296,18 +297,20 @@ object IneParser {
         return (10 - t % 10) % 10 == curp[17].digitToInt()
     }
 
-    /** dd/MM/aaaa. El siglo sale del carácter 17 de la CURP: número = 19xx, letra = 20xx. */
-    internal fun fechaDeCurp(curp: String): String? {
+    /**
+     * dd/MM/aaaa. El siglo se decide por la edad: un votante tiene entre 18 y 110 años, y de los dos siglos posibles
+     * solo uno cumple (así un 1974 no se vuelve 2074 si el OCR confunde el carácter 17 de la CURP). Si ninguno
+     * cumple, se usa ese carácter: número = 19xx, letra = 20xx.
+     */
+    internal fun fechaDeCurp(curp: String, hoy: LocalDate = LocalDate.now()): String? {
         val yy = curp.substring(4, 6).toIntOrNull() ?: return null
         val mm = curp.substring(6, 8).toIntOrNull() ?: return null
         val dd = curp.substring(8, 10).toIntOrNull() ?: return null
-        val anio = (if (curp[16].isDigit()) 1900 else 2000) + yy
-        return try {
-            val d = LocalDate.of(anio, mm, dd)
-            "%02d/%02d/%04d".format(d.dayOfMonth, d.monthValue, d.year)
-        } catch (e: DateTimeException) {
-            null
-        }
+        fun fecha(anio: Int) = try { LocalDate.of(anio, mm, dd) } catch (e: DateTimeException) { null }
+        val plausibles = listOf(1900 + yy, 2000 + yy).mapNotNull { fecha(it) }
+            .filter { java.time.Period.between(it, hoy).years in 18..110 }
+        val d = plausibles.singleOrNull() ?: fecha((if (curp[16].isDigit()) 1900 else 2000) + yy) ?: return null
+        return "%02d/%02d/%04d".format(d.dayOfMonth, d.monthValue, d.year)
     }
 
     /** Dígito verificador de la zona MRZ (pesos 7-3-1). */

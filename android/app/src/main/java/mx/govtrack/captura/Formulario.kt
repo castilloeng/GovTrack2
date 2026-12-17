@@ -26,19 +26,6 @@ val CAMPOS_INE = linkedMapOf(
 /** Lo que se muestra al pedir repetir las fotos: los campos de la INE más el reverso (zona MRZ). */
 val CAMPOS_LECTURA = LinkedHashMap(CAMPOS_INE).apply { put("reverso", "Reverso (líneas < < <)") }
 
-val ESTATUS = listOf(
-    "SIMPATIZANTE" to "Simpatizante",
-    "MILITANTE" to "Militante",
-    "LIDERAZGO" to "Liderazgo",
-    "INDECISO" to "Indeciso",
-    "BENEFICIARIO" to "Beneficiario",
-    "REP_CASILLA" to "Rep Casilla",
-    "PROMOTOR" to "Promotor",
-    "VOLUNTARIO" to "Voluntario",
-)
-
-fun etiquetaEstatus(codigo: String?) = ESTATUS.firstOrNull { it.first == codigo }?.second
-
 /**
  * Lo que la persona revisa y corrige antes de guardar. Todo son textos tal como se escriben en pantalla;
  * `errores()` dice qué no se puede guardar todavía y `payload()` arma el cuerpo de `POST /api/movil/ciudadanos`.
@@ -51,8 +38,6 @@ data class Formulario(
     val claveElector: String = "",
     val curp: String = "",
     val telefono: String = "",
-    val ocupacion: String = "",
-    val correo: String = "",
     /** "H", "M" o "" (sin elegir). */
     val sexo: String = "",
     /** dd/mm/aaaa */
@@ -63,11 +48,6 @@ data class Formulario(
     val vigencia: String = "",
     val coloniaId: Int? = null,
     val casillaId: Int? = null,
-    val zona: String = "",
-    val ruta: String = "",
-    val distritoLocal: String = "",
-    val distritoFederal: String = "",
-    val estatus: String? = null,
     val notas: String = "",
     /** La persona aceptó el aviso de privacidad. */
     val acepto: Boolean = false,
@@ -95,8 +75,6 @@ data class Formulario(
         if (!telefono.filter { it.isDigit() }.let { it.length == 10 } || telefono.any { !it.isDigit() && it !in " -()" }) {
             put("telefono", "Debe tener 10 dígitos")
         }
-        if (ocupacion.isBlank()) put("ocupacion", "Escribe la ocupación")
-        if (correo.isNotBlank() && !Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$").matches(correo.trim())) put("correo", "El correo no es válido")
         if (curp.isNotBlank() && !IneParser.CURP_RE.matches(curp.trim().uppercase())) put("curp", "La CURP no tiene el formato correcto (18 caracteres)")
         if (claveElector.isNotBlank() && !IneParser.CLAVE_RE.matches(claveElector.trim().uppercase())) put("claveElector", "La clave de elector no tiene el formato correcto (18 caracteres)")
         if (fechaNacimiento.isNotBlank() && Captura.fechaIso(fechaNacimiento.trim())?.let(::fechaReal) != true) put("fechaNacimiento", "Usa el formato dd/mm/aaaa")
@@ -135,15 +113,8 @@ data class Formulario(
             anioRegistro.trim().toIntOrNull()?.let { put("anio_registro", it) }
             vigencia.trim().toIntOrNull()?.let { put("vigencia", it) }
             put("telefono", telefono.filter { it.isDigit() })
-            texto("correo", correo.lowercase())
-            texto("ocupacion", ocupacion)
             coloniaId?.let { put("colonia_id", it) }
             casillaId?.let { put("casilla_id", it) }
-            texto("zona", zona)
-            texto("ruta", ruta)
-            texto("distrito_local", distritoLocal)
-            texto("distrito_federal", distritoFederal)
-            estatus?.let { put("estatus", it) }
             texto("notas", notas)
             put("consentimiento_at", ts(consentimiento))
             put("capturado_at", ts(capturado))
@@ -151,14 +122,9 @@ data class Formulario(
     }
 
     companion object {
-        /** Prellena el formulario con lo que leyó el OCR (si hay) y con los últimos valores usados. */
-        fun desdeIne(f: Frente?, catalogo: CatalogoLocal?, ultimos: Map<String, String> = emptyMap(), problemas: Map<String, String> = emptyMap()): Formulario {
-            val base = Formulario(
-                zona = ultimos["zona"].orEmpty(),
-                ruta = ultimos["ruta"].orEmpty(),
-                distritoLocal = ultimos["distritoLocal"].orEmpty(),
-                distritoFederal = ultimos["distritoFederal"].orEmpty(),
-            )
+        /** Prellena el formulario con lo que leyó el OCR (si hay). */
+        fun desdeIne(f: Frente?, catalogo: CatalogoLocal?, problemas: Map<String, String> = emptyMap()): Formulario {
+            val base = Formulario()
             if (f == null) return base
             val domicilio = f.domicilio.joinToString(", ")
             // Primero la que leyó el OCR junto a su etiqueta; si no, la única sección del catálogo que aparezca en el texto.

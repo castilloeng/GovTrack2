@@ -39,7 +39,13 @@ object Conciliacion {
                     notas += "CURP corregida con la fecha de nacimiento del reverso."
                 }
             }
-            if (x.fechaNacimiento == null) {
+            val fechaCurp = x.curp?.let { IneParser.fechaDeCurp(it) }
+            if (fechaCurp != null) {
+                // La fecha de la CURP manda: si el frente o el reverso dicen otra, se usa la de la CURP.
+                if (x.fechaNacimiento != fechaCurp) notas += "Fecha de nacimiento tomada de la CURP (el frente decía ${x.fechaNacimiento})."
+                x = x.copy(fechaNacimiento = fechaCurp)
+                if (nacMrz != fechaCurp) notas += "La fecha del reverso no coincide con la CURP: se usó la de la CURP."
+            } else if (x.fechaNacimiento == null) {
                 x = x.copy(fechaNacimiento = nacMrz)
                 notas += "Fecha de nacimiento tomada del reverso."
             } else if (x.fechaNacimiento != nacMrz) {
@@ -111,7 +117,8 @@ object Conciliacion {
             return p
         }
         val nacMrz = fechaMrz(r.nacimiento!!, f.curp, hoy)
-        if (f.fechaNacimiento != null && nacMrz != null && f.fechaNacimiento != nacMrz) p["fechaNacimiento"] = "No coincide con el reverso"
+        val fechaCurp = f.curp?.let { IneParser.fechaDeCurp(it) }
+        if (fechaCurp == null && f.fechaNacimiento != null && nacMrz != null && f.fechaNacimiento != nacMrz) p["fechaNacimiento"] = "No coincide con el reverso"
         val sexoMrz = when (r.sexo) { "M" -> "H"; "F" -> "M"; else -> null }
         if (f.sexo != null && sexoMrz != null && f.sexo != sexoMrz) p["sexo"] = "No coincide con el reverso"
         if (r.apellidos.isNotEmpty() && listOfNotNull(f.apellidoPaterno, f.apellidoMaterno).isNotEmpty() &&
@@ -179,7 +186,8 @@ object Conciliacion {
         val mm = aammdd.substring(2, 4).toIntOrNull() ?: return null
         val dd = aammdd.substring(4, 6).toIntOrNull() ?: return null
         val siglo = when {
-            curp != null && curp.length == 18 -> if (curp[16].isDigit()) 1900 else 2000
+            curp != null && curp.length == 18 && IneParser.fechaDeCurp(curp, hoy) != null ->
+                IneParser.fechaDeCurp(curp, hoy)!!.takeLast(4).toInt() - yy
             // Sin CURP: quien tiene credencial ya es mayor de edad, así que un año reciente es de 19xx.
             2000 + yy > hoy.year - ANIOS_MINIMO_VOTANTE -> 1900
             else -> 2000

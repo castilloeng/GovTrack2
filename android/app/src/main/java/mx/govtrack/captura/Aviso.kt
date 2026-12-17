@@ -6,7 +6,7 @@ package mx.govtrack.captura
  */
 const val AVISO_PRIVACIDAD = """Este texto es provisional: sustitúyelo por el aviso de privacidad oficial antes de capturar en campo.
 
-Se recaban datos de la credencial para votar (nombre, CURP, clave de elector, fecha de nacimiento, domicilio, sección), de contacto (teléfono, correo, ocupación), la ubicación donde se captura, fotografías y firma, y la información que la persona indique sobre su relación con el partido.
+Se recaban datos de la credencial para votar (nombre, CURP, clave de elector, fecha de nacimiento, domicilio, sección), de contacto (teléfono), la ubicación donde se captura, fotografías y firma, y la información que la persona indique sobre su relación con el partido.
 
 Los datos se guardan para integrar un padrón de contacto y organizar la estructura territorial. Quien captura debe leer este aviso a la persona y registrar que lo aceptó.
 

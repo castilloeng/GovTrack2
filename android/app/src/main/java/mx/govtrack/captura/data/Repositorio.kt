@@ -84,17 +84,6 @@ object Repositorio {
     /** Catálogo del municipio actual, ya parseado, o null si aún no se ha sincronizado. */
     fun catalogoLocal(): CatalogoLocal? = municipioActual()?.let { catalogo(it.first) }?.let { CatalogoLocal.desde(it) }
 
-    /** Últimos valores de zona, ruta y distritos: se repiten de un registro al siguiente. */
-    fun ultimos(): Map<String, String> {
-        val o = kv("ultimos")?.let { JSONObject(it) } ?: return emptyMap()
-        return o.keys().asSequence().associateWith { o.getString(it) }
-    }
-
-    fun guardarUltimos(f: Formulario) {
-        val o = JSONObject(mapOf("zona" to f.zona, "ruta" to f.ruta, "distritoLocal" to f.distritoLocal, "distritoFederal" to f.distritoFederal))
-        guardarKv("ultimos", o.toString())
-    }
-
     fun recargar() {
         val db = bd.readableDatabase
         val filas = db.rawQuery("SELECT uuid, nombre, seccion, estado, detalle, creado_ms FROM registro ORDER BY creado_ms DESC", null).use { c ->
@@ -223,8 +212,8 @@ object Repositorio {
             when (r.codigo) {
                 200, 201 -> marcar(uuid, Estado.ENVIADO, null, JSONObject(r.cuerpo).optInt("id").takeIf { it > 0 })
                 409 -> {
-                    val dup = runCatching { JSONObject(r.cuerpo).optJSONObject("duplicado") }.getOrNull()
-                    val detalle = if (dup != null) "Ya estaba registrado por ${dup.optString("capturado_por")} el ${dup.optString("fecha").take(10)}" else mensajeDe(r)
+                    // El servidor no dice quién lo había registrado; el intento le llega al coordinador general.
+                    val detalle = "Esta persona ya estaba registrada"
                     marcar(uuid, Estado.DUPLICADO, detalle, null)
                 }
                 400, 403, 404 -> marcar(uuid, Estado.ERROR, mensajeDe(r), null)

@@ -170,7 +170,7 @@ private fun Aplicacion() {
         catalogo = cat
         hayLectura = conLectura
         val lectura = if (conLectura) conciliado() else null
-        form = Formulario.desdeIne(lectura?.frente, cat, Repositorio.ultimos(), lectura?.problemas.orEmpty())
+        form = Formulario.desdeIne(lectura?.frente, cat, lectura?.problemas.orEmpty())
         paso = Paso.FORMULARIO
     }
 
@@ -186,7 +186,6 @@ private fun Aplicacion() {
             Repositorio.guardarRegistro(payload, form.nombreCompleto())
             jpegFrente?.let { Repositorio.guardarArchivo(uuid, "INE_FRENTE", it) }
             jpegReverso?.let { Repositorio.guardarArchivo(uuid, "INE_REVERSO", it) }
-            Repositorio.guardarUltimos(form)
             Sync.programar(ctx)
             avisar("Registro guardado")
             volverAlInicio()
@@ -240,10 +239,11 @@ private fun Aplicacion() {
         } else Vertical {
             val frente = paso == Paso.CAMARA_FRENTE
             CamaraScreen(
-                titulo = if (frente) "1 de 2 · Frente de la credencial" else "2 de 2 · Reverso de la credencial",
+                titulo = if (frente) "PASO 1 DE 2" else "PASO 2 DE 2",
+                esFrente = frente,
                 ayuda = if (frente) "Pon el INE dentro del marco, con buena luz y sin reflejos." else "Voltea el INE y llena el marco; deben verse completas las líneas con < < < de abajo.",
                 ocupado = ocupado,
-                reconoce = if (frente) Deteccion::frenteListo else Deteccion::reversoListo,
+                reconoce = null, // toma automática desactivada: no funcionaba bien
                 onFoto = { bmp ->
                     procesar(bmp, frente) { texto, jpeg, analisis ->
                         if (frente) {
