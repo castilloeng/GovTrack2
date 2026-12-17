@@ -58,6 +58,12 @@ fun municipioParaMostrar(nombre: String?): String = when (nombre?.uppercase()) {
     else -> nombre.lowercase().split(' ').joinToString(" ") { p -> p.replaceFirstChar { it.uppercase() } }
 }
 
+/** Pone el acento a los nombres del catálogo, que vienen en mayúsculas sin acentos ("CACAHOATAN" → "CACAHOATÁN"). */
+fun municipioConAcento(nombre: String): String = when (nombre.uppercase()) {
+    "CACAHOATAN" -> "CACAHOATÁN"
+    else -> nombre
+}
+
 /**
  * "Revisar y guardar": los datos que leyó el OCR, editables, más los que captura la persona. Al tocar el botón se
  * validan; si todo está bien se pide confirmar antes de guardar.
@@ -71,6 +77,7 @@ fun FormularioScreen(
     frente: ByteArray?,
     reverso: ByteArray?,
     hayLectura: Boolean,
+    avisosFotos: List<String> = emptyList(),
     onCambio: (Formulario) -> Unit,
     onGuardar: () -> Unit,
     onVerLectura: () -> Unit,
@@ -105,6 +112,17 @@ fun FormularioScreen(
                         Text(titulo, fontSize = 10.sp, color = Gris)
                         if (foto != null) Miniatura(foto, Modifier.fillMaxWidth().height(90.dp).background(Color.Black, RoundedCornerShape(8.dp)))
                     }
+                }
+            }
+        }
+
+        if (avisosFotos.isNotEmpty()) {
+            Surface(color = Paleta.GuindaSuave, shape = RoundedCornerShape(10.dp)) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("⚠ La foto parece una copia, no la credencial real", color = Paleta.Aviso, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    for (a in avisosFotos) Text(a, fontSize = 13.sp)
+                    Text("Es solo un aviso: si es la credencial original puedes continuar, o repite las fotos con buena luz.", fontSize = 12.sp, color = Gris)
+                    OutlinedButton(onClick = onVolver) { Text("Repetir las fotos") }
                 }
             }
         }

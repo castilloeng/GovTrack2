@@ -42,6 +42,7 @@ private val Gris = Paleta.Gris
 fun ResultadoScreen(
     textoFrente: String,
     textoReverso: String,
+    analisis: List<String> = emptyList(),
     onVolver: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -85,6 +86,10 @@ fun ResultadoScreen(
             Fila("Vencimiento (AAMMDD)", r.vencimiento, if (r.vencimiento == null) null else r.vencimientoOk)
             Fila("Apellidos", r.apellidos.joinToString(" ").ifBlank { null })
             Fila("Nombre(s)", r.nombres)
+        }
+
+        if (analisis.isNotEmpty()) Seccion("Análisis de la foto (copias)") {
+            analisis.forEach { Text(it, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
         }
 
         Seccion("Verificaciones") {

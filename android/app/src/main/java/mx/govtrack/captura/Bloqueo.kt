@@ -26,7 +26,7 @@ object Bloqueo {
             },
         )
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Desbloquear GovTrack")
+            .setTitle("Desbloquear GovCapture")
             .setSubtitle("Usa tu huella, PIN o patrón")
             .setAllowedAuthenticators(PERMITIDO)
             .build()

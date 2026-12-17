@@ -1,4 +1,4 @@
-# GovTrack Captura (Android)
+# GovCapture (Android)
 
 App de captura en campo: el líder fotografía el frente y el reverso de la INE, el celular lee los datos con OCR (ML Kit, sin conexión) y se registra al ciudadano en el padrón de GovTrack. Kotlin + Jetpack Compose, CameraX, SQLite local y WorkManager. `applicationId`: `mx.govtrack.captura`.
 

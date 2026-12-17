@@ -45,7 +45,7 @@ fun ActivacionScreen(onActivada: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("GovTrack Captura", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Paleta.Guinda)
+        Text("GovCapture", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Paleta.Guinda)
         Text(
             "Escribe el código que te dio el administrador para activar este teléfono.",
             textAlign = TextAlign.Center,
@@ -99,7 +99,7 @@ fun BloqueoScreen(mensaje: String?, onDesbloquear: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("GovTrack Captura", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("GovCapture", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Text(
             mensaje ?: "Desbloquea para continuar.",
             color = Paleta.GuindaClaro,

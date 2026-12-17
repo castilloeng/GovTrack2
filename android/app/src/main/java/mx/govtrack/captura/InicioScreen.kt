@@ -52,7 +52,7 @@ fun InicioScreen(estado: EstadoUi, onNuevo: () -> Unit, onSincronizar: () -> Uni
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             Text("Hola, ${estado.usuario ?: "…"}", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
-            Text(estado.municipio ?: "Sin municipio todavía", fontSize = 13.sp, color = Acento)
+            Text(estado.municipio?.let(::municipioConAcento) ?: "Sin municipio todavía", fontSize = 13.sp, color = Acento)
 
             Card(
                 colors = CardDefaults.cardColors(containerColor = Negro),

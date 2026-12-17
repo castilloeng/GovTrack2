@@ -117,6 +117,8 @@ private fun Aplicacion() {
     var jpegFrente by remember { mutableStateOf<ByteArray?>(null) }
     var jpegReverso by remember { mutableStateOf<ByteArray?>(null) }
     var form by remember { mutableStateOf(Formulario()) }
+    var analisisFrente by remember { mutableStateOf<Autenticidad.Resultado?>(null) }
+    var analisisReverso by remember { mutableStateOf<Autenticidad.Resultado?>(null) }
     var catalogo by remember { mutableStateOf<CatalogoLocal?>(null) }
     var hayLectura by remember { mutableStateOf(false) }
     // true mientras se encadenan las dos fotos de una captura nueva (frente → reverso → formulario).
@@ -135,6 +137,8 @@ private fun Aplicacion() {
         textoReverso = ""
         jpegFrente = null
         jpegReverso = null
+        analisisFrente = null
+        analisisReverso = null
         form = Formulario()
         hayLectura = false
         ladoPendiente = null
@@ -146,13 +150,15 @@ private fun Aplicacion() {
         if (permiso) paso = lado else { ladoPendiente = lado; pedirPermiso.launch(Manifest.permission.CAMERA) }
     }
 
-    fun procesar(bmp: Bitmap, alTerminar: (texto: String, jpeg: ByteArray) -> Unit) {
+    fun procesar(bmp: Bitmap, frente: Boolean, alTerminar: (texto: String, jpeg: ByteArray, analisis: Autenticidad.Resultado?) -> Unit) {
         ocupado = true
         val jpeg = Imagen.aJpeg(bmp)
+        // Avisa si parece una copia; si el análisis fallara, la captura sigue sin él.
+        val analisis = runCatching { Autenticidad.desdeBitmap(bmp, frente) }.getOrNull()
         Ocr.leer(bmp) { resultado ->
             bmp.recycle()
             ocupado = false
-            resultado.fold({ alTerminar(it, jpeg) }) { avisar("No se pudo leer el texto: ${it.message}") }
+            resultado.fold({ alTerminar(it, jpeg, analisis) }) { avisar("No se pudo leer el texto: ${it.message}") }
         }
     }
 
@@ -206,9 +212,12 @@ private fun Aplicacion() {
         Paso.CREDENCIAL -> CredencialScreen(
             frente = jpegFrente,
             reverso = jpegReverso,
+            avisoFrente = analisisFrente?.takeIf { it.sospechosa }?.motivos?.firstOrNull(),
+            avisoReverso = analisisReverso?.takeIf { it.sospechosa }?.motivos?.firstOrNull(),
             onFrente = { seguirFlujo = false; abrirCamara(Paso.CAMARA_FRENTE) },
             onReverso = { seguirFlujo = false; abrirCamara(Paso.CAMARA_REVERSO) },
             onContinuar = { abrirFormulario(conLectura = true) },
+            permitirManual = estado.capturaManual,
             onManual = { jpegFrente = null; jpegReverso = null; abrirFormulario(conLectura = false) },
             onCancelar = { volverAlInicio() },
         )
@@ -232,14 +241,16 @@ private fun Aplicacion() {
                 ocupado = ocupado,
                 reconoce = if (frente) Deteccion::frenteListo else Deteccion::reversoListo,
                 onFoto = { bmp ->
-                    procesar(bmp) { texto, jpeg ->
+                    procesar(bmp, frente) { texto, jpeg, analisis ->
                         if (frente) {
                             textoFrente = texto
                             jpegFrente = jpeg
+                            analisisFrente = analisis
                             paso = if (seguirFlujo) Paso.CAMARA_REVERSO else Paso.CREDENCIAL
                         } else {
                             textoReverso = texto
                             jpegReverso = jpeg
+                            analisisReverso = analisis
                             if (seguirFlujo) { seguirFlujo = false; abrirFormulario(conLectura = true) } else paso = Paso.CREDENCIAL
                         }
                     }
@@ -255,13 +266,17 @@ private fun Aplicacion() {
             frente = jpegFrente,
             reverso = jpegReverso,
             hayLectura = hayLectura,
+            avisosFotos = listOfNotNull(
+                analisisFrente?.takeIf { it.sospechosa }?.let { "Frente: " + it.motivos.filter { m -> m != Autenticidad.MOTIVO_REFLEJO }.joinToString(" ") },
+                analisisReverso?.takeIf { it.sospechosa }?.let { "Reverso: " + it.motivos.filter { m -> m != Autenticidad.MOTIVO_REFLEJO }.joinToString(" ") },
+            ),
             onCambio = { form = it },
             onGuardar = { guardar() },
             onVerLectura = { paso = Paso.LECTURA },
             onVolver = { paso = if (hayLectura) Paso.CREDENCIAL else Paso.INICIO },
         )
 
-        Paso.LECTURA -> ResultadoScreen(textoFrente = textoFrente, textoReverso = textoReverso, onVolver = { paso = Paso.FORMULARIO })
+        Paso.LECTURA -> ResultadoScreen(textoFrente = textoFrente, textoReverso = textoReverso, analisis = listOfNotNull(analisisFrente?.let { "Frente: " + it.resumen() + it.motivos.joinToString("") { m -> "\n  · $m" } }, analisisReverso?.let { "Reverso: " + it.resumen() + it.motivos.joinToString("") { m -> "\n  · $m" } }), onVolver = { paso = Paso.FORMULARIO })
     }
 
     // Tras conceder el permiso, se abre la cámara que se había pedido.

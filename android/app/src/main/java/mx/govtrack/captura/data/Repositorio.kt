@@ -27,6 +27,8 @@ data class Fila(val uuid: String, val nombre: String, val seccion: Int?, val est
 
 data class EstadoUi(
     val usuario: String? = null,
+    /** El ADMIN le habilitó "Ingresar manualmente (sin OCR)"; por omisión no. Viene de GET /me. */
+    val capturaManual: Boolean = false,
     val municipio: String? = null,
     val filas: List<Fila> = emptyList(),
     /** Registros que cuentan: enviados y pendientes (no los duplicados ni los rechazados). */
@@ -107,10 +109,12 @@ object Repositorio {
         val hoy = LocalDate.now(zona)
         val lunes = hoy.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         fun dia(f: Fila) = Instant.ofEpochMilli(f.creadoMs).atZone(zona).toLocalDate()
-        val usuario = kv("me")?.let { JSONObject(it).optString("nombre").ifBlank { null } }
+        val me = kv("me")?.let { JSONObject(it) }
+        val usuario = me?.optString("nombre")?.ifBlank { null }
         _estado.update {
             it.copy(
                 usuario = usuario,
+                capturaManual = me?.optBoolean("captura_manual", false) ?: false,
                 municipio = municipioActual()?.second,
                 filas = filas,
                 total = cuentan.size,

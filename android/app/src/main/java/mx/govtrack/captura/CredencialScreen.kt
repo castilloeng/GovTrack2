@@ -54,9 +54,12 @@ fun Miniatura(jpeg: ByteArray, modifier: Modifier = Modifier) {
 fun CredencialScreen(
     frente: ByteArray?,
     reverso: ByteArray?,
+    avisoFrente: String? = null,
+    avisoReverso: String? = null,
     onFrente: () -> Unit,
     onReverso: () -> Unit,
     onContinuar: () -> Unit,
+    permitirManual: Boolean = false,
     onManual: () -> Unit,
     onCancelar: () -> Unit,
 ) {
@@ -78,18 +81,18 @@ fun CredencialScreen(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
         )
-        Lado(1, "Frente de la INE", frente, activo = frente == null, onClick = onFrente)
-        Lado(2, "Reverso de la INE", reverso, activo = frente != null && reverso == null, habilitado = frente != null, onClick = onReverso)
+        Lado(1, "Frente de la INE", frente, activo = frente == null, aviso = avisoFrente, onClick = onFrente)
+        Lado(2, "Reverso de la INE", reverso, activo = frente != null && reverso == null, habilitado = frente != null, aviso = avisoReverso, onClick = onReverso)
 
         Button(onClick = onContinuar, enabled = frente != null && reverso != null, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
             Text("Continuar")
         }
-        TextButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) { Text("Ingresar manualmente (sin OCR)", color = Gris) }
+        if (permitirManual) TextButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) { Text("Ingresar manualmente (sin OCR)", color = Gris) }
     }
 }
 
 @Composable
-private fun Lado(numero: Int, titulo: String, foto: ByteArray?, activo: Boolean, habilitado: Boolean = true, onClick: () -> Unit) {
+private fun Lado(numero: Int, titulo: String, foto: ByteArray?, activo: Boolean, habilitado: Boolean = true, aviso: String? = null, onClick: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(14.dp))
             .background(Color.White)
@@ -114,8 +117,9 @@ private fun Lado(numero: Int, titulo: String, foto: ByteArray?, activo: Boolean,
                 Text(if (habilitado) "📷\nToca para tomar la foto" else "📷\nPendiente", color = Color.White, textAlign = TextAlign.Center, fontSize = 14.sp)
             }
         }
+        if (aviso != null && foto != null) Text("$aviso Si es la credencial real, repite la foto con buena luz.", color = Paleta.Aviso, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (foto != null) "✓ Leída" else "Cámara", color = Acento, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (foto != null) (if (aviso != null) "⚠ Posible copia" else "✓ Leída") else "Cámara", color = if (aviso != null) Paleta.Aviso else Acento, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text("Cámara del teléfono", color = Gris, fontSize = 12.sp)
         }
     }

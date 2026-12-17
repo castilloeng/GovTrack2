@@ -19,6 +19,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "GovTrack Captura"
+rootProject.name = "GovCapture"
 include(":app")
  
