@@ -6,7 +6,8 @@ Fecha: 16 de diciembre de 2026. Base: el diagrama de clases de la estructura y l
 
 ## Avance
 
-- **Hecho (sitio):** alta de coordinadores de sección, líderes territoriales y promotores por el coordinador general (`/equipo`, migración `0005`), con código de invitación para la app. Sin territorio por ahora. Ver `CLAUDE.md`.
+- **Hecho (sitio):** alta de coordinadores de sección, líderes territoriales y promotores por el coordinador general (`/equipo`, migración `0005`), con código de invitación para la app. Sin territorio por ahora. **Publicado en producción el 2026-12-17.** Ver `CLAUDE.md`.
+- **Siguiente paso sugerido:** que el coordinador general responda las preguntas pendientes (sobre todo 1 y 2: qué pasa con operadores/enlaces/asignaciones y el territorio de cada nivel); con eso, diseñar el promovido con "depende de" y jefe de familia (migración, API, formulario de la app) y el intento de duplicado.
 - **Falta:** promovido con "depende de" y jefe de familia, intento de duplicado guardado, fotos opcionales en la app, mapa de calor, y qué se hace con operadores/enlaces/asignaciones.
 
 ## Estructura
