@@ -70,7 +70,7 @@ app.get('/municipios', async (c) => {
 app.get('/me', async (c) => {
   const u = await usuarioActual(c)
   if (!u) return c.json({ error: 'No autenticado' }, 401)
-  return c.json(u)
+  return c.json({ ...u, captura_manual: !!u.captura_manual })
 })
 
 // Catálogo de partidos (selector del partido propio en Configuración).

@@ -85,8 +85,14 @@ export const openapi = {
       },
       Usuario: {
         type: 'object',
-        properties: { id: int, email: { type: 'string', format: 'email' }, nombre: { type: 'string' }, rol: ref('Rol') },
-        required: ['id', 'email', 'nombre', 'rol'],
+        properties: {
+          id: int,
+          email: { type: 'string', format: 'email' },
+          nombre: { type: 'string' },
+          rol: ref('Rol'),
+          captura_manual: { type: 'boolean', description: 'Puede usar "Ingresar manualmente (sin OCR)" en la app. Por omisión false.' },
+        },
+        required: ['id', 'email', 'nombre', 'rol', 'captura_manual'],
       },
       UsuarioFila: {
         type: 'object',
@@ -96,6 +102,7 @@ export const openapi = {
           nombre: { type: 'string' },
           rol: ref('Rol'),
           activo: { type: 'boolean' },
+          captura_manual: { type: 'boolean', description: 'Puede capturar sin fotos de la INE desde la app (opción "Ingresar manualmente").' },
           vinculado: { type: 'boolean', description: 'Ya entró con Google (tiene `google_sub`); su email ya no se puede cambiar.' },
           ultimo_acceso: nullable('string', { format: 'date-time' }),
           created_at: { type: 'string', format: 'date-time' },
@@ -128,6 +135,7 @@ export const openapi = {
           email: { type: 'string', format: 'email' },
           nombre: { type: 'string' },
           rol: ref('Rol'),
+          captura_manual: { type: 'boolean', description: 'Habilita la captura manual (sin OCR) en la app. Por omisión false.' },
           municipios: { type: 'array', items: int, description: 'Ids de municipio. Al menos uno salvo para ADMIN, que los ignora.' },
         },
       },

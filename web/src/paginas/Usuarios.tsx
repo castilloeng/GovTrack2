@@ -129,6 +129,7 @@ export default function Usuarios() {
                         </td>
                         <td data-label="Rol" className="ancho">
                           <span className="tag gray">{ROL_NOMBRE[u.rol]}</span>
+                          {u.rol === 'LIDER' && u.captura_manual && <span className="tag warn" style={{ marginLeft: 6 }}>Captura manual</span>}
                         </td>
                         <td data-label="Municipios" className="ancho" style={{ whiteSpace: 'normal' }}>
                           {u.rol === 'ADMIN' ? 'Todos' : u.municipios.length ? u.municipios.map((m) => nombrePropio(m.nombre)).join(', ') : <span className="tag warn">Sin municipios</span>}
@@ -183,11 +184,13 @@ function UsuarioForm({ usuario, esYo, onCerrar, onGuardado }: { usuario?: Usuari
   const [rol, setRol] = useState<Rol>(usuario?.rol ?? 'CAPTURISTA')
   const [municipios, setMunicipios] = useState<number[]>(usuario?.municipios.map((m) => m.id) ?? [])
   const [activo, setActivo] = useState(usuario?.activo ?? true)
+  const [manual, setManual] = useState(usuario?.captura_manual ?? false)
   const { datos: catalogo } = useApi<Municipio[]>('/municipios')
 
   const { guardando, error, enviar } = useEnvio(async () => {
     if (rol !== 'ADMIN' && municipios.length === 0) throw new Error('Elige al menos un municipio')
     const datos: Record<string, unknown> = { nombre, rol, municipios: rol === 'ADMIN' ? [] : municipios }
+    if (rol === 'LIDER') datos.captura_manual = manual
     if (!usuario?.vinculado) datos.email = email
     if (usuario) {
       if (!esYo) datos.activo = activo
@@ -243,6 +246,19 @@ function UsuarioForm({ usuario, esYo, onCerrar, onGuardado }: { usuario?: Usuari
             ))
           )}
         </fieldset>
+
+        {rol === 'LIDER' && (
+          <fieldset className="opciones">
+            <legend>Captura en la app</legend>
+            <label className="opcion">
+              <input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} />
+              <span>
+                <span className="opcion-nombre">Permitir captura manual (sin OCR)</span>
+                <span className="nota">Por omisión solo captura con las fotos de la INE. Con esto puede registrar a alguien escribiendo los datos a mano.</span>
+              </span>
+            </label>
+          </fieldset>
+        )}
 
         <fieldset className="opciones">
           <legend>Municipios permitidos</legend>

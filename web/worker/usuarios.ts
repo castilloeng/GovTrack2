@@ -12,7 +12,7 @@ const ROLES: Rol[] = ['ADMIN', 'CAPTURISTA', 'CONSULTA', 'LIDER']
 const columnasRol = (r: Rol) => ({ rol: r === 'LIDER' ? 'CAPTURISTA' : r, solo_movil: r === 'LIDER' ? 1 : 0 })
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-type Entrada = { email: unknown; nombre: unknown; rol: unknown; activo: unknown; municipios: unknown }
+type Entrada = { email: unknown; nombre: unknown; rol: unknown; activo: unknown; municipios: unknown; captura_manual: unknown }
 
 export async function soloAdmin(c: Ctx): Promise<Usuario> {
   const u = await usuarioActual(c)
@@ -30,6 +30,13 @@ function email(v: unknown): string {
   const e = texto(v, 'el email').toLowerCase()
   if (!EMAIL.test(e)) throw new ErrorApi(400, 'El email no es válido')
   return e
+}
+
+/** Permiso de captura manual: opcional, true o false. */
+function capturaManual(v: unknown): 0 | 1 | undefined {
+  if (v === undefined) return undefined
+  if (typeof v !== 'boolean') throw new ErrorApi(400, 'captura_manual debe ser true o false')
+  return v ? 1 : 0
 }
 
 function rol(v: unknown): Rol {
@@ -75,7 +82,7 @@ usuarios.get('/usuarios', async (c) => {
   else if (estado === 'inactivos') where.push('u.activo = 0')
   else if (estado) throw new ErrorApi(400, 'estado inválido; usa activos o inactivos')
   const { results } = await c.env.DB.prepare(
-    `SELECT u.id, u.email, u.nombre, ${ROL_SQL} AS rol, u.activo, u.ultimo_acceso, u.created_at,
+    `SELECT u.id, u.email, u.nombre, ${ROL_SQL} AS rol, u.activo, u.captura_manual, u.ultimo_acceso, u.created_at,
             u.google_sub IS NOT NULL AS vinculado,
             (SELECT json_group_array(json_object('id', m.id, 'nombre', m.nombre))
                FROM (SELECT m.id, m.nombre FROM usuario_municipio um JOIN municipio m ON m.id = um.municipio_id
@@ -84,8 +91,8 @@ usuarios.get('/usuarios', async (c) => {
      ORDER BY u.activo DESC, u.nombre COLLATE NOCASE`,
   )
     .bind(...args)
-    .all<{ activo: number; vinculado: number; municipios: string }>()
-  return c.json(results.map((u) => ({ ...u, activo: !!u.activo, vinculado: !!u.vinculado, municipios: JSON.parse(u.municipios) })))
+    .all<{ activo: number; captura_manual: number; vinculado: number; municipios: string }>()
+  return c.json(results.map((u) => ({ ...u, activo: !!u.activo, captura_manual: !!u.captura_manual, vinculado: !!u.vinculado, municipios: JSON.parse(u.municipios) })))
 })
 
 /** Alta por email. El usuario entra con Google y en su primer login se guarda su google_sub. */
@@ -98,8 +105,8 @@ usuarios.post('/usuarios', async (c) => {
   let id: number
   try {
     const col = columnasRol(datos.rol)
-    const r = await c.env.DB.prepare('INSERT INTO usuario (email, nombre, rol, solo_movil) VALUES (?, ?, ?, ?) RETURNING id')
-      .bind(datos.email, datos.nombre, col.rol, col.solo_movil)
+    const r = await c.env.DB.prepare('INSERT INTO usuario (email, nombre, rol, solo_movil, captura_manual) VALUES (?, ?, ?, ?, ?) RETURNING id')
+      .bind(datos.email, datos.nombre, col.rol, col.solo_movil, capturaManual(b.captura_manual) ?? 0)
       .first<{ id: number }>()
     id = r!.id
   } catch (e) {
@@ -136,6 +143,11 @@ usuarios.patch('/usuarios/:id', async (c) => {
       sets.push('email = ?')
       args.push(e)
     }
+  }
+  const manual = capturaManual(b.captura_manual)
+  if (manual !== undefined) {
+    sets.push('captura_manual = ?')
+    args.push(manual)
   }
   const nuevoRol = b.rol === undefined ? actual.rol : rol(b.rol)
   if (b.activo !== undefined && typeof b.activo !== 'boolean') throw new ErrorApi(400, 'activo debe ser true o false')

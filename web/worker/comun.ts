@@ -18,7 +18,7 @@ export type Env = { Bindings: Bindings; Variables: { usuario?: Usuario | null } 
 export type Ctx = Context<Env>
 
 export type Rol = 'ADMIN' | 'CAPTURISTA' | 'CONSULTA' | 'LIDER'
-export type Usuario = { id: number; email: string; nombre: string; rol: Rol }
+export type Usuario = { id: number; email: string; nombre: string; rol: Rol; captura_manual: number }
 
 /** Rol tal como lo expone la API: LIDER si el usuario es solo de la app móvil. */
 export const ROL_SQL = "CASE WHEN solo_movil = 1 THEN 'LIDER' ELSE rol END"
@@ -32,7 +32,7 @@ export async function usuarioActual(c: Ctx): Promise<Usuario | null> {
   if (guardado !== undefined) return guardado
   const id = await usuarioDeSesion(c)
   // Un LIDER se guarda como CAPTURISTA con solo_movil = 1 (migración 0003).
-  const campos = `SELECT id, email, nombre, ${ROL_SQL} AS rol FROM usuario WHERE activo = 1 AND `
+  const campos = `SELECT id, email, nombre, ${ROL_SQL} AS rol, captura_manual FROM usuario WHERE activo = 1 AND `
   let u: Usuario | null = null
   if (id) u = await c.env.DB.prepare(campos + 'id = ?').bind(id).first<Usuario>()
   else if (c.env.USUARIO_PRUEBA_EMAIL) u = await c.env.DB.prepare(campos + 'email = ?').bind(c.env.USUARIO_PRUEBA_EMAIL).first<Usuario>()
