@@ -251,9 +251,7 @@ function Estructura({ colonias }: { colonias?: ColoniaDeSeccion[] }) {
     <section className="card" style={{ overflow: 'hidden' }}>
       <div className="card-head">
         <h2>Estructura en la sección</h2>
-        <Link to="/operadores" className="btn">
-          Ver operadores
-        </Link>
+        {/* Oculto mientras operadores y enlaces no se presenten en el sitio. */}
       </div>
       <Cargando colonias={colonias} />
       {colonias && colonias.length > 0 && (

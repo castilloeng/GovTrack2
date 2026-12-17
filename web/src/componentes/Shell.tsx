@@ -23,7 +23,7 @@ import {
 import { nombreProceso, useContexto } from './Contexto'
 import Hoja from './Hoja'
 
-type Item = { to: string; texto: string; icono: ReactNode; activo: (ruta: string) => boolean; roles?: Rol[] }
+type Item = { to: string; texto: string; icono: ReactNode; activo: (ruta: string) => boolean; roles?: Rol[]; oculto?: boolean }
 type Grupo = { titulo: string; items: Item[]; roles?: Rol[] }
 
 const empieza = (p: string) => (ruta: string) => ruta === p || ruta.startsWith(p + '/')
@@ -33,8 +33,10 @@ const MENU: Grupo[] = [
   {
     titulo: 'Estructura',
     items: [
-      { to: '/operadores', texto: 'Operadores y enlaces', icono: <IcoPersonas />, activo: empieza('/operadores') },
-      { to: '/asignaciones', texto: 'Asignaciones', icono: <IcoLista />, activo: empieza('/asignaciones') },
+      // Ocultos del menú por ahora (el rediseño por pirámide los reemplaza); las pantallas y rutas siguen en el código.
+      // Para volver a mostrarlos, quitar `oculto: true`.
+      { to: '/operadores', texto: 'Operadores y enlaces', icono: <IcoPersonas />, activo: empieza('/operadores'), oculto: true },
+      { to: '/asignaciones', texto: 'Asignaciones', icono: <IcoLista />, activo: empieza('/asignaciones'), oculto: true },
       { to: '/equipo', texto: 'Coordinadores y promotores', icono: <IcoUsuario />, activo: empieza('/equipo'), roles: ['ADMIN'] },
     ],
   },
@@ -89,7 +91,7 @@ export default function Shell({ children, busqueda = false }: { children: ReactN
           <div key={g.titulo}>
             <h2>{g.titulo}</h2>
             {g.items
-              .filter((i) => puede(i.roles))
+              .filter((i) => !i.oculto && puede(i.roles))
               .map((i) => (
                 <Link key={i.to} to={i.to} className="side-link" aria-current={i.activo(ruta) ? 'page' : undefined} aria-label={i.texto} title={i.texto}>
                   {i.icono}
