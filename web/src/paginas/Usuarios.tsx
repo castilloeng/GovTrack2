@@ -21,6 +21,7 @@ const ROLES: { rol: Rol; desc: string }[] = [
   { rol: 'ADMIN', desc: 'Todo el sitio, incluidos usuarios y configuración.' },
   { rol: 'CAPTURISTA', desc: 'Captura y consulta en sus municipios.' },
   { rol: 'CONSULTA', desc: 'Solo consulta en sus municipios.' },
+  { rol: 'LIDER', desc: 'Solo usa la app móvil: captura ciudadanos en sus municipios y ve a quién ha registrado.' },
 ]
 
 export default function Usuarios() {

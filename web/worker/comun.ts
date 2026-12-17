@@ -3,6 +3,8 @@ import { usuarioDeSesion } from './auth'
 
 export type Bindings = {
   DB: D1Database
+  // Fotos y firma de los ciudadanos capturados desde la app (bucket R2).
+  ARCHIVOS: R2Bucket
   // Login con Google (secretos del Worker; en local, en .dev.vars).
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
@@ -15,8 +17,11 @@ export type Bindings = {
 export type Env = { Bindings: Bindings; Variables: { usuario?: Usuario | null } }
 export type Ctx = Context<Env>
 
-export type Rol = 'ADMIN' | 'CAPTURISTA' | 'CONSULTA'
+export type Rol = 'ADMIN' | 'CAPTURISTA' | 'CONSULTA' | 'LIDER'
 export type Usuario = { id: number; email: string; nombre: string; rol: Rol }
+
+/** Rol tal como lo expone la API: LIDER si el usuario es solo de la app móvil. */
+export const ROL_SQL = "CASE WHEN solo_movil = 1 THEN 'LIDER' ELSE rol END"
 
 /**
  * Usuario de la petición: el de la cookie de sesión (login con Google) o, en local, USUARIO_PRUEBA_EMAIL.
@@ -26,7 +31,8 @@ export async function usuarioActual(c: Ctx): Promise<Usuario | null> {
   const guardado = c.get('usuario')
   if (guardado !== undefined) return guardado
   const id = await usuarioDeSesion(c)
-  const campos = 'SELECT id, email, nombre, rol FROM usuario WHERE activo = 1 AND '
+  // Un LIDER se guarda como CAPTURISTA con solo_movil = 1 (migración 0003).
+  const campos = `SELECT id, email, nombre, ${ROL_SQL} AS rol FROM usuario WHERE activo = 1 AND `
   let u: Usuario | null = null
   if (id) u = await c.env.DB.prepare(campos + 'id = ?').bind(id).first<Usuario>()
   else if (c.env.USUARIO_PRUEBA_EMAIL) u = await c.env.DB.prepare(campos + 'email = ?').bind(c.env.USUARIO_PRUEBA_EMAIL).first<Usuario>()

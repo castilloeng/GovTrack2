@@ -1,12 +1,15 @@
 import { Hono } from 'hono'
-import { cuerpo, ErrorApi, esUnico, idParam, usuarioActual, type Ctx, type Env, type Rol, type Usuario } from './comun'
+import { cuerpo, ErrorApi, esUnico, idParam, ROL_SQL, usuarioActual, type Ctx, type Env, type Rol, type Usuario } from './comun'
 
 // Usuarios del sitio (DISENO.md §5 "Usuarios"). Solo ADMIN.
 // No se borran (importacion y created_by los referencian): se desactivan con `activo = 0`.
 
 const usuarios = new Hono<Env>()
 
-const ROLES: Rol[] = ['ADMIN', 'CAPTURISTA', 'CONSULTA']
+const ROLES: Rol[] = ['ADMIN', 'CAPTURISTA', 'CONSULTA', 'LIDER']
+
+/** Cómo se guarda cada rol: un LIDER es un CAPTURISTA con `solo_movil = 1` (migración 0003). */
+const columnasRol = (r: Rol) => ({ rol: r === 'LIDER' ? 'CAPTURISTA' : r, solo_movil: r === 'LIDER' ? 1 : 0 })
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 type Entrada = { email: unknown; nombre: unknown; rol: unknown; activo: unknown; municipios: unknown }
@@ -72,7 +75,7 @@ usuarios.get('/usuarios', async (c) => {
   else if (estado === 'inactivos') where.push('u.activo = 0')
   else if (estado) throw new ErrorApi(400, 'estado inválido; usa activos o inactivos')
   const { results } = await c.env.DB.prepare(
-    `SELECT u.id, u.email, u.nombre, u.rol, u.activo, u.ultimo_acceso, u.created_at,
+    `SELECT u.id, u.email, u.nombre, ${ROL_SQL} AS rol, u.activo, u.ultimo_acceso, u.created_at,
             u.google_sub IS NOT NULL AS vinculado,
             (SELECT json_group_array(json_object('id', m.id, 'nombre', m.nombre))
                FROM (SELECT m.id, m.nombre FROM usuario_municipio um JOIN municipio m ON m.id = um.municipio_id
@@ -94,8 +97,9 @@ usuarios.post('/usuarios', async (c) => {
   exigirMunicipios(datos.rol, ids)
   let id: number
   try {
-    const r = await c.env.DB.prepare('INSERT INTO usuario (email, nombre, rol) VALUES (?, ?, ?) RETURNING id')
-      .bind(datos.email, datos.nombre, datos.rol)
+    const col = columnasRol(datos.rol)
+    const r = await c.env.DB.prepare('INSERT INTO usuario (email, nombre, rol, solo_movil) VALUES (?, ?, ?, ?) RETURNING id')
+      .bind(datos.email, datos.nombre, col.rol, col.solo_movil)
       .first<{ id: number }>()
     id = r!.id
   } catch (e) {
@@ -113,7 +117,7 @@ usuarios.post('/usuarios', async (c) => {
 usuarios.patch('/usuarios/:id', async (c) => {
   const yo = await soloAdmin(c)
   const id = idParam(c.req.param('id'))
-  const actual = await c.env.DB.prepare('SELECT id, email, rol, activo, google_sub FROM usuario WHERE id = ?')
+  const actual = await c.env.DB.prepare(`SELECT id, email, ${ROL_SQL} AS rol, activo, google_sub FROM usuario WHERE id = ?`)
     .bind(id)
     .first<{ id: number; email: string; rol: Rol; activo: number; google_sub: string | null }>()
   if (!actual) throw new ErrorApi(404, 'El usuario no existe')
@@ -146,8 +150,9 @@ usuarios.patch('/usuarios/:id', async (c) => {
     if (!otros?.n) throw new ErrorApi(409, 'Debe quedar al menos un administrador activo')
   }
   if (nuevoRol !== actual.rol) {
-    sets.push('rol = ?')
-    args.push(nuevoRol)
+    const col = columnasRol(nuevoRol)
+    sets.push('rol = ?', 'solo_movil = ?')
+    args.push(col.rol, col.solo_movil)
   }
   if (nuevoActivo !== !!actual.activo) {
     sets.push('activo = ?')

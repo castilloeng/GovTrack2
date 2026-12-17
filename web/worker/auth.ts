@@ -24,9 +24,13 @@ const redirectUri = (c: Ctx) => new URL('/api/auth/callback', c.req.url).toStrin
 /** Solo rutas locales, para no convertir `volver` en un redirect abierto. */
 const rutaLocal = (v: string | undefined) => (v && v.startsWith('/') && !v.startsWith('//') ? v : '/')
 
-/** Id del usuario de la cookie de sesión, o null si no hay sesión válida. */
+/**
+ * Id del usuario de la sesión, o null si no hay sesión válida. La sesión viaja en la cookie `gt_sesion`
+ * (sitio web) o como `Authorization: Bearer <token>` (app móvil): es el mismo JWT firmado con SESSION_SECRET.
+ */
 export async function usuarioDeSesion(c: Ctx): Promise<number | null> {
-  const token = getCookie(c, COOKIE_SESION)
+  const bearer = c.req.header('Authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1]
+  const token = bearer ?? getCookie(c, COOKIE_SESION)
   if (!token || !c.env.SESSION_SECRET) return null
   try {
     const p = await verify(token, c.env.SESSION_SECRET, 'HS256')

@@ -66,7 +66,7 @@ export function useApi<T>(ruta: string | null) {
 
 export type Municipio = { id: number; clave_ine: number | null; nombre: string }
 export type Proceso = { id: number; anio: number; nombre: string; elecciones: { id: number; cargo: string }[] }
-export type Usuario = { id: number; email: string; nombre: string; rol: 'ADMIN' | 'CAPTURISTA' | 'CONSULTA' }
+export type Usuario = { id: number; email: string; nombre: string; rol: 'ADMIN' | 'CAPTURISTA' | 'CONSULTA' | 'LIDER' }
 
 export type Pagina<T> = { total: number; filas: T[] }
 

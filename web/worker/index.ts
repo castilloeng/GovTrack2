@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import auth from './auth'
+import ciudadanos from './ciudadanos'
 import { cuerpo, ErrorApi, usuarioActual, type Env } from './comun'
 import estructura from './estructura'
 import geografia from './geografia'
@@ -32,9 +33,17 @@ app.route('/', auth)
 
 // El resto de la API exige sesión, salvo la configuración (el tema se pinta también en el login).
 const PUBLICAS = ['/api/health', '/api/configuracion']
+// Rutas exactas y prefijos permitidos a un LIDER.
+const LIDER_RUTAS = ['/api/me', '/api/municipios']
+const LIDER_PREFIJOS = ['/api/movil/']
 app.use(async (c, next) => {
   if (PUBLICAS.includes(c.req.path) || c.req.path.startsWith('/api/auth/')) return next()
-  if (!(await usuarioActual(c))) throw new ErrorApi(401, 'No autenticado')
+  const u = await usuarioActual(c)
+  if (!u) throw new ErrorApi(401, 'No autenticado')
+  // Un LIDER solo usa la app móvil: puede ver quién es, sus municipios y /movil/*; nada más.
+  if (u.rol === 'LIDER' && !(LIDER_RUTAS.includes(c.req.path) || LIDER_PREFIJOS.some((p) => c.req.path.startsWith(p)))) {
+    throw new ErrorApi(403, 'Tu usuario solo puede usar la app móvil')
+  }
   return next()
 })
 
@@ -148,6 +157,9 @@ app.route('/', prioridad)
 
 // Usuarios del sitio (solo ADMIN).
 app.route('/', usuarios)
+
+// Padrón de ciudadanos: captura desde la app móvil (/movil/*) y revisión en el sitio.
+app.route('/', ciudadanos)
 
 app.notFound((c) => c.json({ error: 'Ruta no encontrada' }, 404))
 

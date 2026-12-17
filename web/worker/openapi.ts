@@ -50,11 +50,13 @@ export const openapi = {
       'API del Worker de GovTrack (Cloudflare Workers + D1). Todas las respuestas son JSON; los errores responden `{ "error": "mensaje" }` con su código HTTP.\n\n' +
       '**Autenticación:** login con Google (`/auth/login`). La sesión es la cookie HttpOnly `gt_sesion` (7 días); en local, `USUARIO_PRUEBA_EMAIL` ' +
       'entra sin Google. El usuario debe estar dado de alta y activo en la tabla `usuario`. Todas las rutas exigen sesión salvo `/health`, ' +
-      '`/configuracion` (GET) y `/auth/*`. Las escrituras exigen ADMIN o CAPTURISTA (el tema, solo ADMIN); un usuario que no es ADMIN solo accede a sus municipios.',
+      '`/configuracion` (GET) y `/auth/*`. Las escrituras exigen ADMIN o CAPTURISTA (el tema, solo ADMIN); un usuario que no es ADMIN solo accede a sus municipios.\n\n' +
+      '**App móvil:** manda el mismo JWT de sesión como `Authorization: Bearer <token>` (firmado con `SESSION_SECRET`; por ahora se genera con `scripts/token_movil.mjs`, el login de la app está pendiente). ' +
+      'Un usuario con rol **LIDER** solo puede usar `/me`, `/municipios` y `/movil/*`; el resto de la API responde 403. Un LIDER se guarda como CAPTURISTA con `solo_movil = 1`.',
   },
   servers: [{ url: '/api' }],
   // Todas las rutas exigen la cookie de sesión salvo las que declaran `security: []`.
-  security: [{ sesion: [] }],
+  security: [{ sesion: [] }, { bearer: [] }],
   tags: [
     { name: 'General', description: 'Estado del servicio, usuario y catálogos.' },
     { name: 'Autenticación', description: 'Login con Google (OpenID Connect) y cierre de sesión.' },
@@ -64,15 +66,22 @@ export const openapi = {
     { name: 'Panel', description: 'Indicadores del municipio, resultados y actividad reciente.' },
     { name: 'Prioridad', description: 'Si la estructura del partido propio alcanza por sí sola los votos para ganar cada sección.' },
     { name: 'Usuarios', description: 'Usuarios del sitio, su rol y sus municipios. Solo ADMIN. No se borran: se desactivan.' },
+    { name: 'Captura móvil', description: 'Lo que usa la app Android: catálogos para capturar sin conexión, alta de ciudadanos, subida de fotos y firma, y los registros del propio líder.' },
+    { name: 'Ciudadanos', description: 'Revisión del padrón de ciudadanos desde el sitio (ADMIN y CAPTURISTA). Trae datos personales sensibles.' },
     { name: 'Estructura', description: 'Personas (padrón), operadores, enlaces y asignaciones. El rol se deduce de las relaciones.' },
   ],
   components: {
     securitySchemes: {
       sesion: { type: 'apiKey', in: 'cookie', name: 'gt_sesion', description: 'Cookie de sesión que crea `/auth/callback` tras el login con Google.' },
+      bearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'El mismo JWT de la cookie de sesión, para la app móvil.' },
     },
     schemas: {
       Error: { type: 'object', properties: { error: { type: 'string' } }, required: ['error'] },
-      Rol: { type: 'string', enum: ['ADMIN', 'CAPTURISTA', 'CONSULTA'] },
+      Rol: {
+        type: 'string',
+        enum: ['ADMIN', 'CAPTURISTA', 'CONSULTA', 'LIDER'],
+        description: 'LIDER solo usa la app móvil (captura ciudadanos y ve los suyos).',
+      },
       Usuario: {
         type: 'object',
         properties: { id: int, email: { type: 'string', format: 'email' }, nombre: { type: 'string' }, rol: ref('Rol') },
@@ -418,6 +427,104 @@ export const openapi = {
         type: 'object',
         description: 'El nombre se guarda en mayúsculas; el teléfono, como 10 dígitos (se ignoran espacios y guiones) y es único entre personas activas.',
         properties: { nombre: { type: 'string' }, telefono: nullable('string', { examples: ['962 118 4402'] }) },
+      },
+      Estatus: { type: 'string', enum: ['SIMPATIZANTE', 'MILITANTE', 'LIDERAZGO', 'INDECISO', 'BENEFICIARIO', 'REP_CASILLA', 'PROMOTOR', 'VOLUNTARIO'] },
+      TipoArchivo: { type: 'string', enum: ['INE_FRENTE', 'INE_REVERSO', 'FOTO_CIUDADANO', 'FOTO_DOMICILIO', 'FOTO_FACHADA', 'FIRMA'] },
+      CatalogoMovil: {
+        type: 'object',
+        description: 'Catálogos del municipio para capturar sin conexión. Las casillas son las del proceso electoral más reciente.',
+        properties: {
+          municipio: { type: 'object', properties: { id: int, nombre: { type: 'string' } } },
+          secciones: { type: 'array', items: { type: 'object', properties: { id: int, numero: int } } },
+          colonias: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { id: int, nombre: { type: 'string' }, cp: nullable('string'), secciones: { type: 'array', items: int, description: 'Números de sección en que está la colonia.' } },
+            },
+          },
+          casillas: { type: 'array', items: { type: 'object', properties: { id: int, seccion: int, tipo: { type: 'string', examples: ['B', 'C1'] } } } },
+        },
+      },
+      CiudadanoEntrada: {
+        type: 'object',
+        description:
+          'Alta de un ciudadano. Textos en mayúsculas tal como salen de la INE. `curp` y `clave_elector` son únicas entre registros activos. ' +
+          '`consentimiento_at` es el momento en que se aceptó el aviso de privacidad; `capturado_at`, la hora del celular al capturar.',
+        required: ['uuid', 'municipio_id', 'nombres', 'apellido_paterno', 'consentimiento_at', 'capturado_at'],
+        properties: {
+          uuid: { type: 'string', format: 'uuid', description: 'Lo genera el celular: repetir la petición no duplica el registro.' },
+          municipio_id: int,
+          nombres: { type: 'string', maxLength: 100 },
+          apellido_paterno: { type: 'string', maxLength: 100 },
+          apellido_materno: nullable('string', { maxLength: 100 }),
+          curp: nullable('string', { description: '18 caracteres con el formato oficial.' }),
+          clave_elector: nullable('string', { description: '18 caracteres: 6 letras, 8 dígitos, H o M y 3 dígitos.' }),
+          fecha_nacimiento: nullable('string', { format: 'date' }),
+          sexo: nullable('string', { enum: ['H', 'M', null] }),
+          domicilio: nullable('string', { maxLength: 300 }),
+          seccion: nullable('integer', { description: 'Sección de la INE (número). Se enlaza al catálogo si existe en el municipio.' }),
+          anio_registro: nullable('integer'),
+          vigencia: nullable('integer'),
+          telefono: nullable('string', { description: '10 dígitos (se ignoran espacios, guiones y paréntesis).' }),
+          correo: nullable('string', { format: 'email' }),
+          ocupacion: nullable('string', { maxLength: 100 }),
+          colonia_id: nullable('integer', { description: 'Debe ser del municipio.' }),
+          casilla_id: nullable('integer', { description: 'Debe ser del municipio.' }),
+          zona: nullable('string'),
+          ruta: nullable('string'),
+          distrito_local: nullable('string'),
+          distrito_federal: nullable('string'),
+          estatus: { oneOf: [ref('Estatus'), { type: 'null' }] },
+          latitud: nullable('number'),
+          longitud: nullable('number', { description: 'Va junto con latitud.' }),
+          precision_m: nullable('number'),
+          notas: nullable('string', { maxLength: 1000 }),
+          consentimiento_at: { type: 'string', format: 'date-time', description: 'ISO-8601 UTC (aaaa-mm-ddThh:mm:ssZ).' },
+          capturado_at: { type: 'string', format: 'date-time', description: 'ISO-8601 UTC (aaaa-mm-ddThh:mm:ssZ).' },
+        },
+      },
+      CiudadanoFila: {
+        type: 'object',
+        description: 'Un registro del padrón, para revisión en el sitio.',
+        properties: {
+          id: int,
+          uuid: { type: 'string', format: 'uuid' },
+          nombre: { type: 'string' },
+          nombres: { type: 'string' },
+          apellido_paterno: { type: 'string' },
+          apellido_materno: nullable('string'),
+          curp: nullable('string'),
+          clave_elector: nullable('string'),
+          fecha_nacimiento: nullable('string', { format: 'date' }),
+          sexo: nullable('string'),
+          domicilio: nullable('string'),
+          seccion: nullable('integer'),
+          anio_registro: nullable('integer'),
+          vigencia: nullable('integer'),
+          telefono: nullable('string'),
+          correo: nullable('string'),
+          ocupacion: nullable('string'),
+          colonia_id: nullable('integer'),
+          colonia: nullable('string'),
+          casilla_id: nullable('integer'),
+          casilla: nullable('string'),
+          zona: nullable('string'),
+          ruta: nullable('string'),
+          distrito_local: nullable('string'),
+          distrito_federal: nullable('string'),
+          estatus: nullable('string'),
+          latitud: nullable('number'),
+          longitud: nullable('number'),
+          precision_m: nullable('number'),
+          notas: nullable('string'),
+          consentimiento_at: { type: 'string', format: 'date-time' },
+          capturado_at: { type: 'string', format: 'date-time' },
+          created_at: { type: 'string', format: 'date-time' },
+          created_by: int,
+          capturista: { type: 'string', description: 'Nombre de quien lo capturó.' },
+          archivos: { type: 'array', items: ref('TipoArchivo'), description: 'Archivos ya subidos.' },
+        },
       },
       Enlaces: {
         type: 'array',
@@ -853,6 +960,119 @@ export const openapi = {
           ...ESCRITURA,
           '404': err('La persona no existe.'),
           '409': err('Ya está asignado a esa colonia en esa sección, o la persona está dada de baja.'),
+        },
+      },
+    },
+    '/movil/municipios/{mid}/catalogo': {
+      get: {
+        tags: ['Captura móvil'],
+        summary: 'Catálogos del municipio para capturar',
+        description: 'Secciones, colonias (con sus números de sección) y casillas del proceso más reciente. La app los guarda para capturar sin conexión.',
+        parameters: [MID],
+        responses: { '200': json(ref('CatalogoMovil')), ...LECTURA_MUNICIPIO, '404': err('El municipio no existe.') },
+      },
+    },
+    '/movil/ciudadanos': {
+      get: {
+        tags: ['Captura móvil'],
+        summary: 'Mis registros',
+        description:
+          'Solo los registros del propio usuario, sea cual sea su rol: cuántos lleva (`total`, `hoy` y `semana`, con hora de México UTC-6; la semana empieza el lunes) ' +
+          'y la lista de personas que registró, la más reciente primero.',
+        parameters: PAGINA,
+        responses: {
+          '200': json({
+            type: 'object',
+            properties: {
+              total: int,
+              hoy: int,
+              semana: int,
+              pagina: int,
+              filas: {
+                type: 'array',
+                items: { type: 'object', properties: { uuid: { type: 'string', format: 'uuid' }, nombre: { type: 'string' }, seccion: nullable('integer'), created_at: { type: 'string', format: 'date-time' } } },
+              },
+            },
+          }),
+          '401': err('No autenticado.'),
+          '403': err('Rol CONSULTA.'),
+        },
+      },
+      post: {
+        tags: ['Captura móvil'],
+        summary: 'Registrar un ciudadano',
+        description:
+          'Idempotente por `uuid`: si el celular reintenta, responde 200 con `ya_existia: true` y el mismo `id`. ' +
+          'Si la CURP o la clave de elector ya están registradas responde 409 con `duplicado` (nombre, quién lo capturó y cuándo). ' +
+          'La colonia y la casilla deben ser del municipio. Después se suben las fotos y la firma con `PUT /movil/ciudadanos/{uuid}/archivos/{tipo}`.',
+        requestBody: cuerpo(ref('CiudadanoEntrada')),
+        responses: {
+          '200': json({ type: 'object', properties: { id: int, uuid: { type: 'string' }, ya_existia: { type: 'boolean', const: true } } }, 'Ya estaba registrado con ese uuid.'),
+          '201': json({ type: 'object', properties: { id: int, uuid: { type: 'string' } } }, 'Creado'),
+          '400': err('Datos inválidos, colonia o casilla de otro municipio.'),
+          '401': err('No autenticado.'),
+          '403': err('Rol CONSULTA o sin acceso al municipio.'),
+          '409': json(
+            { type: 'object', properties: { error: { type: 'string' }, duplicado: nullable('object', { properties: { nombre: { type: 'string' }, capturado_por: { type: 'string' }, fecha: { type: 'string', format: 'date-time' } } }) } },
+            'La persona ya está registrada (o el uuid es de otro usuario).',
+          ),
+        },
+      },
+    },
+    '/movil/ciudadanos/{uuid}/archivos/{tipo}': {
+      put: {
+        tags: ['Captura móvil'],
+        summary: 'Subir o reemplazar una foto o la firma',
+        description:
+          'El cuerpo es la imagen tal cual (`image/jpeg`, `image/png` o `image/webp`, máximo 6 MB); se comprueba que el contenido corresponda al `Content-Type`. ' +
+          'Se guarda en R2. Solo quien capturó el registro, o un ADMIN. Repetir la petición reemplaza el archivo.',
+        parameters: [path('uuid', 'Uuid del registro.', { type: 'string', format: 'uuid' }), path('tipo', 'Qué archivo es.', ref('TipoArchivo'))],
+        requestBody: {
+          required: true,
+          content: { 'image/jpeg': { schema: { type: 'string', format: 'binary' } }, 'image/png': { schema: { type: 'string', format: 'binary' } }, 'image/webp': { schema: { type: 'string', format: 'binary' } } },
+        },
+        responses: {
+          '200': json({ type: 'object', properties: { ok: { type: 'boolean', const: true }, bytes: int } }),
+          '400': err('uuid o tipo inválidos, Content-Type no admitido, archivo vacío, de más de 6 MB o que no es una imagen.'),
+          '401': err('No autenticado.'),
+          '403': err('Rol CONSULTA, o el registro lo capturó otro usuario.'),
+          '404': err('El registro no existe.'),
+        },
+      },
+    },
+    '/municipios/{mid}/ciudadanos': {
+      get: {
+        tags: ['Ciudadanos'],
+        summary: 'Padrón de ciudadanos del municipio',
+        description: 'Solo ADMIN y CAPTURISTA con acceso al municipio. Más reciente primero.',
+        parameters: [
+          MID,
+          query('q', 'Parte del nombre, del teléfono, o inicio de la CURP o de la clave de elector.'),
+          query('estatus', 'Un estatus.', ref('Estatus')),
+          query('capturista', 'Id del usuario que capturó.', { type: 'integer' }),
+          query('seccion', 'Número de sección de la INE.', { type: 'integer' }),
+          ...PAGINA,
+        ],
+        responses: {
+          '200': json({ type: 'object', properties: { total: int, pagina: int, filas: { type: 'array', items: ref('CiudadanoFila') } } }),
+          '400': err('Filtro inválido.'),
+          '401': err('No autenticado.'),
+          '403': err('Rol CONSULTA o LIDER, o sin acceso al municipio.'),
+        },
+      },
+    },
+    '/ciudadanos/{id}/archivos/{tipo}': {
+      get: {
+        tags: ['Ciudadanos'],
+        summary: 'Descargar una foto o la firma',
+        description: 'Devuelve la imagen (no JSON). Solo ADMIN y CAPTURISTA con acceso al municipio del registro.',
+        parameters: [path('id', 'Id del ciudadano.'), path('tipo', 'Qué archivo es.', ref('TipoArchivo'))],
+        responses: {
+          '200': { description: 'La imagen.', content: { 'image/jpeg': { schema: { type: 'string', format: 'binary' } }, 'image/png': { schema: { type: 'string', format: 'binary' } }, 'image/webp': { schema: { type: 'string', format: 'binary' } } } },
+          '400': err('Tipo inválido.'),
+          '401': err('No autenticado.'),
+          '403': err('Rol sin permiso o sin acceso al municipio.'),
+          '404': err('El registro no existe o no tiene ese archivo.'),
         },
       },
     },

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api, type Municipio, type Proceso, type Usuario } from '../api'
+import { api, cerrarSesion, type Municipio, type Proceso, type Usuario } from '../api'
 import { nombrePropio } from '../formato'
 
 // Municipio y proceso electoral seleccionados en la barra superior (DISENO.md §1.2).
@@ -65,6 +65,26 @@ export function ContextoProvider({ children }: { children: ReactNode }) {
 
   // Mientras se valida la sesión no se pinta nada (evita mostrar pantallas a quien no ha entrado).
   if (!usuario) return null
+
+  // Un LIDER solo usa la app móvil: el sitio no le muestra nada (la API tampoco se lo permite).
+  if (usuario.rol === 'LIDER') {
+    return (
+      <main className="contenido">
+        <section className="card vacio">
+          <p>Tu usuario es de líder y solo funciona en la app móvil.</p>
+          <button
+            type="button"
+            className="btn pri"
+            onClick={() => {
+              void cerrarSesion().then(() => (window.location.href = '/login'))
+            }}
+          >
+            Cerrar sesión
+          </button>
+        </section>
+      </main>
+    )
+  }
 
   const m = municipios.find((x) => x.id === municipioId)
   const p = procesos.find((x) => x.id === procesoId)

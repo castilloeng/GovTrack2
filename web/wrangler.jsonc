@@ -8,6 +8,14 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
+  // Fotos y firma de los ciudadanos. El bucket debe existir antes de desplegar:
+  //   npx wrangler r2 bucket create govtrack-archivos
+  "r2_buckets": [
+    {
+      "binding": "ARCHIVOS",
+      "bucket_name": "govtrack-archivos"
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",

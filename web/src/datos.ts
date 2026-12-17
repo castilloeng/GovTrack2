@@ -1,12 +1,13 @@
 // Datos de ejemplo tomados de los diseños aprobados (diseno/pantallas/*.dc.html).
 // Solo los usan las pantallas que aún no están conectadas a la API (Importar).
 
-export type Rol = 'ADMIN' | 'CAPTURISTA' | 'CONSULTA'
+export type Rol = 'ADMIN' | 'CAPTURISTA' | 'CONSULTA' | 'LIDER'
 
 export const ROL_NOMBRE: Record<Rol, string> = {
   ADMIN: 'Administrador',
   CAPTURISTA: 'Capturista',
   CONSULTA: 'Consulta',
+  LIDER: 'Líder (app móvil)',
 }
 
 /** Umbral de "baja cobertura" (personas / lista nominal). Debe ser configurable. */
