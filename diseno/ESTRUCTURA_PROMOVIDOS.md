@@ -12,7 +12,7 @@ Fecha: 16 de diciembre de 2026. Base: el diagrama de clases de la estructura y l
 
 ## Estructura
 
-Pirámide donde cada persona responde a un solo superior. Solo Cacahoatán, un candidato por municipio (el municipio se conserva en el modelo por si el alcance cambia).
+Pirámide donde cada persona responde a un solo superior. Cacahoatán y Tapachula, un candidato por municipio. Los administradores ven ambos; los demás usuarios solo ven los municipios que tengan asignados.
 
 | Nivel | Qué es | Captura en la app | Datos que se registran |
 |---|---|---|---|
@@ -55,7 +55,7 @@ Idea de modelo (a validar): una tabla de personas con nivel y `superior_id` (aut
 
 ## Descartado
 
-Campo "confirmado" y "título" (errores del diagrama), "Operador político" como nivel, varios candidatos o municipios (Tapachula fuera), que los usuarios de la app vean lo de otros, GPS y firma.
+Campo "confirmado" y "título" (errores del diagrama), "Operador político" como nivel, varios candidatos por municipio, que los usuarios de la app vean lo de otros, GPS y firma.
 
 ## Preguntas pendientes (para el coordinador general salvo que se indique)
 

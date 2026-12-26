@@ -51,7 +51,7 @@ const MENU: Grupo[] = [
   },
   {
     titulo: 'Administración',
-    roles: ['ADMIN', 'CAPTURISTA'],
+    roles: ['ADMIN'],
     items: [
       { to: '/importaciones', texto: 'Importaciones', icono: <IcoDescarga />, activo: empieza('/importaciones') },
       { to: '/usuarios', texto: 'Usuarios', icono: <IcoUsuario />, activo: empieza('/usuarios'), roles: ['ADMIN'] },

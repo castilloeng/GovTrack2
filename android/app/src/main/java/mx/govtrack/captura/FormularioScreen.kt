@@ -55,6 +55,7 @@ private val Gris = Paleta.Gris
 fun municipioParaMostrar(nombre: String?): String = when (nombre?.uppercase()) {
     null -> "—"
     "CACAHOATAN" -> "Cacahoatán · Chiapas"
+    "TAPACHULA" -> "Tapachula · Chiapas"
     else -> nombre.lowercase().split(' ').joinToString(" ") { p -> p.replaceFirstChar { it.uppercase() } }
 }
 
